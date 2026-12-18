@@ -55,6 +55,18 @@ export const rconCommand = (id, command) =>
 
 export const isActive = (status) => status?.processActive === true;
 
+// Avisos del plugin Idle Auto-Stop (GET /api/plugins/autostop/notices).
+// Ruta de solo lectura del plugin: el PAT del bot la alcanza sin ser admin.
+// Devuelve [] si el plugin no está instalado o el panel responde otra cosa.
+export async function pluginNotices() {
+  try {
+    const data = await api('/api/plugins/autostop/notices');
+    return Array.isArray(data?.items) ? data.items : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function playerNames(id) {
   const players = await rconPlayers(id);
   return (players ?? []).map((p) => String(p.name ?? '').trim()).filter(Boolean);

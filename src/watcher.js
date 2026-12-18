@@ -1,6 +1,6 @@
-import { rconFeatures, playerNames, serverStatus, stopServer } from './gameap.js';
+import { rconFeatures, playerNames, serverStatus, stopServer, pluginNotices } from './gameap.js';
 import {
-  pollTargets, feedTarget, autoStopConfig, setOverrides, setAutoStopOverrides, setLocaleOverrides,
+  pollTargets, feedTarget, autoStopConfig, pluginNoticesEnabled, setOverrides, setAutoStopOverrides, setLocaleOverrides,
   logPathFor,
 } from './config.js';
 import { getState, save, diff, loadFeeds, loadAutoStop, loadLocales } from './state.js';
@@ -163,6 +163,35 @@ export function startWatcher(client) {
           st.idle = { ...newIdle(), autoStoppedAt: now };
           st.lastAutoStop = { at: now, idleMs: verdict.idleMs };
         }
+      }
+      // --- Avisos del plugin Idle Auto-Stop (puente plugin -> Discord) ---
+      // El plugin apaga por sí mismo; aquí solo se anuncia. Un guardián por
+      // servidor evita duplicar el /autostop propio del bot en el mismo server.
+      try {
+        const items = await pluginNotices();
+        let changed = false;
+        for (const notice of items) {
+          const sid = String(notice.server_id ?? '');
+          if (!sid || !pluginNoticesEnabled(sid) || autoStopConfig(sid)) continue;
+          const st = (state.servers[sid] ??= { players: [], initialized: false, unknown: false });
+          if (st.lastPluginNoticeId == null) { st.lastPluginNoticeId = notice.id; changed = true; continue; }
+          if (!(notice.id > st.lastPluginNoticeId)) continue;
+          st.lastPluginNoticeId = notice.id; changed = true;
+          const idleMs = Math.max(0, Number(notice.idle_sec ?? 0)) * 1000;
+          if (notice.kind === 'idle') {
+            const minutesLeft = Math.max(1, Number(notice.minutes ?? 0) || 1);
+            await fanOut(client, sid, (locale) =>
+              autostopWarningEmbed(locale, sid, idleMs, minutesLeft, { hours: (notice.idle_limit ?? 120) / 60 }),
+            );
+          } else if (notice.kind === 'stopped') {
+            await fanOut(client, sid, (locale) =>
+              autoStopEmbed(locale, sid, idleMs, { dryRun: Boolean(notice.dry_run) }),
+            );
+          }
+        }
+        if (changed) save(state);
+      } catch (err) {
+        log.warn(`plugin notices poll failed: ${err.message}`);
       }
       save(state);
     } catch (err) {

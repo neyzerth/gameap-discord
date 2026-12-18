@@ -252,9 +252,14 @@ export function feedTarget(guildId, serverId) {
 // Servers that need polling (once each, regardless of how many guilds listen).
 // Un servidor sin feed pero con auto-apagado también se sondea: el reloj de
 // inactividad se alimenta del mismo ciclo.
+export function pluginNoticesEnabled(serverId) {
+  ensure();
+  return Boolean(serversFile[String(serverId)]?.pluginNotices);
+}
+
 export function pollTargets() {
   ensure();
   return Object.entries(serversFile)
-    .filter(([id, meta]) => meta.announce || autoStopConfig(id) !== null)
+    .filter(([id, meta]) => meta.announce || autoStopConfig(id) !== null || meta.pluginNotices)
     .map(([id]) => id);
 }
