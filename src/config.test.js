@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 const {
   __setConfig, guildConfig, resolveServer, canUseServer, feedTarget, isAnnounceOn, pollTargets, setOverrides,
-  setAutoStopOverrides, autoStopConfig, localeFor, localeSource, setLocaleOverrides,
+  setAutoStopOverrides, autoStopConfig, pluginNoticesEnabled, localeFor, localeSource, setLocaleOverrides,
 } = await import('./config.js');
 const { t } = await import('./i18n/index.js');
 
@@ -184,4 +184,12 @@ test('DEFAULT_LOCALE is the last resort before the base language', () => {
   if (before === undefined) delete process.env.DEFAULT_LOCALE;
   else process.env.DEFAULT_LOCALE = before;
   __setConfig(SERVERS, GUILDS);
+});
+
+test('pluginNoticesEnabled follows servers.json pluginNotices flag', () => {
+  __setConfig({ 11: { alias: 'sotf', pluginNotices: true }, 9: { alias: 'cuervitos' } }, GUILDS);
+  assert.equal(pluginNoticesEnabled('11'), true);
+  assert.equal(pluginNoticesEnabled('9'), false);
+  assert.equal(pluginNoticesEnabled('99'), false);
+  assert.deepEqual(pollTargets(), ['11'], 'un server solo-notices entra al sondeo');
 });
