@@ -1,10 +1,11 @@
 {
   "name": "gameap-plugin-discord-config-frontend",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "scripts": {
-    "build": "vite build",
+    "build": "vite build && node scripts/check-bundle.mjs",
+    "check:bundle": "node scripts/check-bundle.mjs",
     "dev": "vite build --watch"
   },
   "dependencies": {
