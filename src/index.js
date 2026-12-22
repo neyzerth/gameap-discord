@@ -9,7 +9,7 @@ import { save, loadFeeds, loadAutoStop, loadLocales, getState } from './state.js
 import {
   setOverrides, setAutoStopOverrides, setLocaleOverrides, localeFor, configSource,
 } from './config.js';
-import { syncConfig, startConfigPolling } from './config-source.js';
+import { syncConfig, startConfigPolling, publishDiscordMeta } from './config-source.js';
 import { t } from './i18n/index.js';
 import { log } from './logger.js';
 
@@ -112,6 +112,9 @@ async function main() {
     };
     await registerCommands();
 
+    // Guild, channel and role names for the panel page (best effort).
+    await publishDiscordMeta(client);
+
     // Hot reload: a configuration saved in the panel is applied on the next
     // poll, without restarting the container.
     startConfigPolling(async (result) => {
@@ -144,6 +147,7 @@ async function main() {
         .join(' ');
       log.info(`joined guild ${guild.name} (${guild.id}) — text channels: ${text}`);
       log.info(`add guild "${guild.id}" in the Discord Bot Config page (or guilds.json), or run /feed <server> on in the target channel`);
+      await publishDiscordMeta(client);
     } catch (err) {
       log.warn(`joined guild ${guild?.id} but could not list its channels: ${err.message}`);
     }
