@@ -1,4 +1,4 @@
-// Discord commands defined in config/commands.json: RCON templates with typed
+// Discord commands defined in the `commands` section of the panel plugin: RCON templates with typed
 // arguments, so a mod command becomes one command instead of a full `/rcon` line.
 //
 //   /whitelist add player: Steve   ->  RCON "whitelistgate add Steve"
@@ -19,8 +19,6 @@
 // command it wraps.
 
 import { SlashCommandBuilder, InteractionContextType, MessageFlags, Routes } from 'discord.js';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { playerNames, rconCommand } from './gameap.js';
 import { autocompleteServers, guardOperator, resolveServerOption } from './control.js';
 import { canUseServer, knownServerIds, localeFor } from './config.js';
@@ -32,45 +30,26 @@ export const OPTION_TYPES = Object.freeze({ string: 3, integer: 4, boolean: 5 })
 export const MAX_COMMAND_LEN = 512;
 const MAX_OUTPUT_LEN = 1800;
 
-const FILE = () =>
-  process.env.CUSTOM_COMMANDS_FILE ?? resolve(process.cwd(), 'config', 'commands.json');
-
 const EMPTY = Object.freeze({ guilds: {} });
 
-let cache = null;
+let cache = EMPTY;
 const runtime = new Map();
 
-// Tests: replace the file contents (null restores "read the file again").
+// Tests and the runtime source: replace the commands section content (null or
+// anything that is not an object means "no custom commands").
 export function __setCustomCommands(config) {
-  cache = config;
-  runtime.clear();
-}
-
-// Runtime source (config-source.js): the commands section served by the panel
-// plugin replaces the file, and the built command cache is dropped so the next
-// lookup rebuilds from the new definitions.
-export function setCustomCommandsConfig(config) {
   cache = config && typeof config === 'object' ? config : EMPTY;
   runtime.clear();
 }
 
+// Runtime source (config-source.js): the commands section served by the panel
+// plugin replaces the previous one and the built command cache is dropped so
+// the next lookup rebuilds from the new definitions.
+export function setCustomCommandsConfig(config) {
+  __setCustomCommands(config);
+}
+
 export function loadCustomCommands() {
-  if (cache) return cache;
-  let text;
-  try {
-    text = readFileSync(FILE(), 'utf8');
-  } catch (err) {
-    if (err.code !== 'ENOENT') log.error(`config/commands.json ignored: ${err.message}`);
-    cache = EMPTY;
-    return cache;
-  }
-  try {
-    const parsed = JSON.parse(text);
-    cache = parsed && typeof parsed === 'object' ? parsed : EMPTY;
-  } catch (err) {
-    log.error(`config/commands.json is not valid JSON: ${err.message}`);
-    cache = EMPTY;
-  }
   return cache;
 }
 
@@ -150,7 +129,7 @@ export function validateDefinition(name, def, builtinNames = []) {
     problems.push('description is longer than 100 characters');
   }
   if (def.server !== undefined && def.server !== null && !knownServerIds().includes(String(def.server))) {
-    problems.push(`server ${def.server} is not in config/servers.json`);
+    problems.push(`server ${def.server} is not in the panel servers section`);
   }
 
   const targets = def.subcommands
@@ -392,7 +371,7 @@ export function guildCommand(guildId, name, builtinNames = []) {
   if (def) {
     const problems = validateDefinition(name, def, builtinNames);
     if (problems.length) {
-      log.error(`config/commands.json: /${name} in guild ${guildId} skipped — ${problems.join('; ')}`);
+      log.error(`commands section: /${name} in guild ${guildId} skipped — ${problems.join('; ')}`);
     } else {
       command = buildCommand(name, def);
     }
@@ -426,7 +405,7 @@ export async function registerGuildCommands({ rest, appId, builtinNames = [] }) 
     for (const [name, def] of Object.entries(configured[guildId] ?? {})) {
       const problems = validateDefinition(name, def, builtinNames);
       if (problems.length) {
-        log.error(`config/commands.json: /${name} in guild ${guildId} skipped — ${problems.join('; ')}`);
+        log.error(`commands section: /${name} in guild ${guildId} skipped — ${problems.join('; ')}`);
         continue;
       }
       bodies.push(buildData(name, def));

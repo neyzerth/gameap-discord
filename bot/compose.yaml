@@ -1,7 +1,7 @@
 services:
   gameap-bot:
-    # La imagen la construye y publica el workflow "docker" en
-    # ghcr.io/neyzerth/gameap-discord (main -> :latest). Actualizar = pull + up.
+    # The image is built and published by the "ci" workflow in
+    # ghcr.io/neyzerth/gameap-discord (main -> :latest). Update = pull + up.
     # Para construir en local (probar un cambio sin esperar al CI) descomenta el
     # bloque build y usa: docker compose up -d --build
     image: ghcr.io/neyzerth/gameap-discord:latest
@@ -14,16 +14,16 @@ services:
     network_mode: host          # UFW blocks container -> host; with host net it reaches 127.0.0.1:8025
     env_file: .env
     environment:
+      # On a separate host, set this in .env to the panel's reachable URL instead
+      # (the bot is outbound-only: Discord gateway + this URL).
       GAMEAP_API_URL: http://127.0.0.1:8025
       STATE_FILE: /app/data/state.json
-      FEEDS_STATE_FILE: /app/data/feeds.json
     volumes:
       - ./data:/app/data
-      - ./config:/app/config:ro
-      # Game server logs, read-only. The feed parses them instead of asking the
-      # panel for `rcon/players` (see docs/feed.md); GAMEAP_SERVERS_DIR lives in
-      # .env because this repo is public.
-      - ${GAMEAP_SERVERS_DIR:?set GAMEAP_SERVERS_DIR in .env}:/gameap:ro
+      # Optional, read-only: game server logs for a server whose panel entry sets
+      # `logPath` (the feed reads them instead of rcon/players, see docs/feed.md).
+      # Leave logPath empty in the panel when this volume is not mounted.
+      # - ${GAMEAP_SERVERS_DIR:?set GAMEAP_SERVERS_DIR in .env}:/gameap:ro
     logging:
       driver: json-file
       options:

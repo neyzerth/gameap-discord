@@ -1,53 +1,22 @@
-// Runtime overrides served by /feed, /autostop and /language: persisted through
-// the panel plugin when the bot runs from it, mirrored to the local data/ file
-// as the fallback. No network here: the panel writer is injected.
-import './test-config.js';
+// Runtime overrides served by /feed and /language: persisted through the panel
+// plugin with the bridge token and applied in memory. No network here: the
+// panel writer is injected.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 
 const { __setOverrideWriterForTests, writeOverride } = await import('./overrides.js');
 const {
-  applyPluginSections, configSource, currentAutoStop, currentFeeds, currentLocales,
-  reloadConfig, setAutoStopOverrides, setLocaleOverrides, setOverrides,
+  currentFeeds, currentLocales, setLocaleOverrides, setOverrides,
 } = await import('./config.js');
 
-function isolateOverridesFiles() {
-  const dir = mkdtempSync(join(tmpdir(), 'bot-overrides-'));
-  process.env.FEEDS_STATE_FILE = join(dir, 'feeds.json');
-  process.env.AUTOSTOP_FILE = join(dir, 'autostop.json');
-  process.env.LOCALES_STATE_FILE = join(dir, 'locale.json');
-  return dir;
-}
-
 function resetState() {
-  reloadConfig();
   setOverrides({});
-  setAutoStopOverrides({});
   setLocaleOverrides({});
   __setOverrideWriterForTests(null);
 }
 
-test('files mode: writeOverride saves the data file and updates the live overrides', async () => {
+test('writeOverride persists through the panel with the bridge token', async () => {
   resetState();
-  isolateOverridesFiles();
-
-  __setOverrideWriterForTests(async () => {
-    throw new Error('the panel must not be called in files mode');
-  });
-  const next = await writeOverride('feeds', '1:9', { on: true, channelId: '155' });
-  assert.deepEqual(next, { '1:9': { on: true, channelId: '155' } });
-  assert.deepEqual(JSON.parse(readFileSync(process.env.FEEDS_STATE_FILE, 'utf8')), next);
-  assert.deepEqual(currentFeeds(), next);
-  assert.equal(configSource(), 'files');
-});
-
-test('plugin mode: writeOverride persists through the panel with the bridge token', async () => {
-  resetState();
-  isolateOverridesFiles();
-  applyPluginSections({ servers: {}, guilds: { defaults: {}, guilds: {} } });
   process.env.BOT_CONFIG_TOKEN = 'secret-token';
 
   const calls = [];
@@ -57,12 +26,12 @@ test('plugin mode: writeOverride persists through the panel with the bridge toke
   });
 
   try {
-    await writeOverride('locales', '77', 'es-MX');
+    const next = await writeOverride('locales', '77', 'es-MX');
     assert.deepEqual(calls, [
       { payload: { kind: 'locales', key: '77', value: 'es-MX' }, token: 'secret-token' },
     ]);
     assert.equal(currentLocales()['77'], 'es-MX');
-    assert.deepEqual(JSON.parse(readFileSync(process.env.LOCALES_STATE_FILE, 'utf8')), { 77: 'es-MX' });
+    assert.deepEqual(next, { 77: 'es-MX' });
 
     await writeOverride('locales', '77', null);
     assert.deepEqual(calls[1].payload, { kind: 'locales', key: '77', value: null });
@@ -72,10 +41,28 @@ test('plugin mode: writeOverride persists through the panel with the bridge toke
   }
 });
 
+test('feeds overrides are persisted and applied in memory', async () => {
+  resetState();
+  process.env.BOT_CONFIG_TOKEN = 'secret-token';
+
+  const calls = [];
+  __setOverrideWriterForTests(async (payload, token) => {
+    calls.push({ payload, token });
+    return { revision: 6 };
+  });
+
+  try {
+    const next = await writeOverride('feeds', '1:9', { on: true, channelId: '155' });
+    assert.deepEqual(next, { '1:9': { on: true, channelId: '155' } });
+    assert.deepEqual(currentFeeds(), next);
+    assert.deepEqual(calls[0].payload, { kind: 'feeds', key: '1:9', value: { on: true, channelId: '155' } });
+  } finally {
+    delete process.env.BOT_CONFIG_TOKEN;
+  }
+});
+
 test('a failed panel write still applies the override locally', async () => {
   resetState();
-  isolateOverridesFiles();
-  applyPluginSections({ servers: {}, guilds: { defaults: {}, guilds: {} } });
   process.env.BOT_CONFIG_TOKEN = 'secret-token';
 
   __setOverrideWriterForTests(async () => {
@@ -85,18 +72,16 @@ test('a failed panel write still applies the override locally', async () => {
   });
 
   try {
-    const next = await writeOverride('autostop', '9', { hours: 3, warnMinutes: 10 });
-    assert.deepEqual(next, { 9: { hours: 3, warnMinutes: 10 } });
-    assert.deepEqual(currentAutoStop(), next);
+    const next = await writeOverride('feeds', '1:9', false);
+    assert.deepEqual(next, { '1:9': false });
+    assert.deepEqual(currentFeeds(), next);
   } finally {
     delete process.env.BOT_CONFIG_TOKEN;
   }
 });
 
-test('plugin mode without BOT_CONFIG_TOKEN applies locally and never calls the panel', async () => {
+test('without BOT_CONFIG_TOKEN the override applies locally and never calls the panel', async () => {
   resetState();
-  isolateOverridesFiles();
-  applyPluginSections({ servers: {}, guilds: { defaults: {}, guilds: {} } });
   delete process.env.BOT_CONFIG_TOKEN;
 
   let called = false;
@@ -104,7 +89,13 @@ test('plugin mode without BOT_CONFIG_TOKEN applies locally and never calls the p
     called = true;
     return {};
   });
-  const next = await writeOverride('autostop', '9', { hours: 2, warnMinutes: 15 });
+  const next = await writeOverride('locales', '77', 'en');
   assert.equal(called, false);
-  assert.deepEqual(next, { 9: { hours: 2, warnMinutes: 15 } });
+  assert.deepEqual(next, { 77: 'en' });
+  assert.equal(currentLocales()['77'], 'en');
+});
+
+test('removed override kinds are rejected', async () => {
+  resetState();
+  await assert.rejects(() => writeOverride('autostop', '9', { hours: 2 }), /unknown override kind/);
 });

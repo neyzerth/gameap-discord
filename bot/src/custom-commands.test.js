@@ -1,7 +1,6 @@
-// Config commands (config/commands.json): the template renderer, the validator
+// Config commands (commands section): the template renderer, the validator
 // and the builder. The parts that talk to Discord or RCON are exercised through
 // the source checks in gating.test.js — no network in the suite.
-import './test-config.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -153,7 +152,7 @@ test('validation catches what Discord would reject with an opaque error', () => 
   const cases = [
     [{ ...WHITELIST, description: '' }, 'description is required'],
     [{ ...WHITELIST, description: 'x'.repeat(101) }, 'longer than 100'],
-    [{ ...WHITELIST, server: '404' }, 'not in config/servers.json'],
+    [{ ...WHITELIST, server: '404' }, 'not in the panel servers section'],
     [
       { description: 'x', template: 'mod {ghost}' },
       'template uses {ghost} but no option is named that way',

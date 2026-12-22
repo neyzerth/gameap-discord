@@ -1,10 +1,9 @@
-import './test-config.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 const {
   __setConfig, guildConfig, resolveServer, canUseServer, feedTarget, isAnnounceOn, pollTargets, setOverrides,
-  setAutoStopOverrides, autoStopConfig, pluginNoticesEnabled, localeFor, localeSource, setLocaleOverrides,
+  pluginNoticesEnabled, localeFor, localeSource, setLocaleOverrides, applyPluginNotices, noticeSources,
 } = await import('./config.js');
 const { t } = await import('./i18n/index.js');
 
@@ -99,41 +98,12 @@ test('an override cannot force a feed for a server the guild cannot see', () => 
 });
 
 test('poll targets are the servers flagged with announce', () => {
-  setAutoStopOverrides({});
   assert.deepEqual(pollTargets(), ['8']);
 });
 
-test('poll targets include servers with autoStop even without announce', () => {
-  __setConfig(
-    { 8: { announce: true }, 2: { alias: 'oceanblock', autoStop: { hours: 2 } }, 4: {} },
-    GUILDS,
-  );
-  setAutoStopOverrides({});
-  assert.deepEqual(pollTargets().sort(), ['2', '8']);
-});
-
-test('poll targets follow an override that enables autostop', () => {
-  __setConfig({ 8: { announce: true }, 2: {}, 4: {} }, GUILDS);
-  setAutoStopOverrides({ 4: { hours: 1 } });
-  assert.deepEqual(pollTargets().sort(), ['4', '8']);
-  setAutoStopOverrides({});
-  __setConfig(SERVERS, GUILDS);
-});
-
-test('autoStopConfig resolves override over config and normalises values', () => {
-  __setConfig({ 8: { announce: true, autoStop: { hours: 2, warnMinutes: 15 } }, 2: {} }, GUILDS);
-  setAutoStopOverrides({});
-
-  assert.deepEqual(autoStopConfig('8'), { hours: 2, warnMinutes: 15, graceMinutes: 10, source: 'config' });
-  assert.equal(autoStopConfig('2'), null);
-
-  setAutoStopOverrides({ 8: { hours: '3', warnMinutes: '5' } });
-  assert.deepEqual(autoStopConfig('8'), { hours: 3, warnMinutes: 5, graceMinutes: 10, source: 'override' });
-
-  setAutoStopOverrides({ 8: { hours: 0 } });
-  assert.equal(autoStopConfig('8'), null, 'hours 0 desactiva aunque la config lo active');
-
-  setAutoStopOverrides({});
+test('poll targets include servers with plugin notices even without announce', () => {
+  __setConfig({ 8: { announce: true }, 11: { alias: 'sotf', pluginNotices: true }, 4: {} }, GUILDS);
+  assert.deepEqual(pollTargets().sort(), ['11', '8']);
   __setConfig(SERVERS, GUILDS);
 });
 
@@ -173,23 +143,24 @@ test('locale tags are tolerated in any case or separator, region variants resolv
   setLocaleOverrides({});
 });
 
-test('DEFAULT_LOCALE is the last resort before the base language', () => {
-  const before = process.env.DEFAULT_LOCALE;
-  process.env.DEFAULT_LOCALE = 'es-MX';
-  __setConfig(SERVERS, { defaults: {}, guilds: { g2: {} } });
-
-  assert.equal(localeFor('g2'), 'es-MX');
-  assert.equal(localeSource('g2'), 'env');
-
-  if (before === undefined) delete process.env.DEFAULT_LOCALE;
-  else process.env.DEFAULT_LOCALE = before;
-  __setConfig(SERVERS, GUILDS);
-});
-
-test('pluginNoticesEnabled follows servers.json pluginNotices flag', () => {
+test('pluginNoticesEnabled follows the server pluginNotices flag', () => {
   __setConfig({ 11: { alias: 'sotf', pluginNotices: true }, 9: { alias: 'cuervitos' } }, GUILDS);
   assert.equal(pluginNoticesEnabled('11'), true);
   assert.equal(pluginNoticesEnabled('9'), false);
   assert.equal(pluginNoticesEnabled('99'), false);
   assert.deepEqual(pollTargets(), ['11'], 'un server solo-notices entra al sondeo');
+  __setConfig(SERVERS, GUILDS);
+});
+
+test('noticeSources defaults to autostop and follows the notices section', () => {
+  applyPluginNotices(null);
+  assert.deepEqual(noticeSources(), ['autostop']);
+
+  applyPluginNotices({ sources: { autostop: { enabled: false }, power: { enabled: true } } });
+  assert.deepEqual(noticeSources(), ['power']);
+
+  applyPluginNotices({ sources: { 'Bad Id!': { enabled: true }, ok_id: {} } });
+  assert.deepEqual(noticeSources(), ['ok_id'], 'invalid plugin ids are ignored and enabled defaults to true');
+
+  applyPluginNotices(null);
 });

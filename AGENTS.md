@@ -8,6 +8,7 @@ One repository for the **GameAP Discord** integration:
 - `bot/` — Discord bot: Node 22 ESM + discord.js v14 (`bot/src/`). Discord runtime: slash
   commands, player feed, scheduled events, relay of notices from other plugins.
 - `scripts/` — `check-docs.mjs` (docs links/anchors/leaks) and `check-version.mjs`.
+- `contract/` — JSON contracts between the plugin and the bot (bundle, presence, inbox, notices).
 - `docs/` and `bot/docs/` — documentation in **English** (single language, no mirrors);
   `scripts/check-docs.mjs` validates relative links/anchors and local leak patterns.
 - `VERSION` — the single version shared by the plugin and the bot.

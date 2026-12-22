@@ -1,7 +1,6 @@
 // Keeps `GATED_COMMANDS` honest: the list in registry.js must match exactly the
 // commands whose source goes through guardOperator(), and the registration body
 // must hide those (and only those) from non-admins.
-import './test-config.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';

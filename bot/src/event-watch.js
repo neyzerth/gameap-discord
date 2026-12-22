@@ -1,9 +1,9 @@
-// Event loop: posts the one-shot messages listed in config/event.json.
+// Event loop: posts the one-shot messages of the `event` section served by the panel.
 //
 // A timer of its own, not a step of the player watcher: it has to fire whether or
 // not any player is online, and it must not wait behind a slow panel call.
 //
-// The whole module is inert unless config/event.json exists and is enabled.
+// The whole module is inert unless the event section exists and is enabled.
 
 import { eventConfig, eventConfigRaw } from './config.js';
 import { dueEvents, pruneSent } from './events.js';
@@ -21,14 +21,14 @@ export function startEventWatch(client) {
   const cfg = eventConfig();
   if (!cfg) {
     if (eventConfigRaw()?.enabled) {
-      log.warn('config/event.json is enabled but has no valid entries — event watch stays off');
+      log.warn('event section is enabled but has no valid entries — event watch stays off');
     } else {
-      log.debug('event watch disabled (no config/event.json, or enabled: false)');
+      log.debug('event watch disabled (no event section, or enabled: false)');
     }
     return null;
   }
 
-  for (const problem of cfg.problems) log.warn(`config/event.json: ${problem}`);
+  for (const problem of cfg.problems) log.warn(`event section: ${problem}`);
   const every = cfg.pollMs < 1000 ? `${cfg.pollMs}ms` : `${Math.round(cfg.pollMs / 1000)}s`;
   log.info(
     `event watch on: ${cfg.events.length} scheduled message(s) · grace ${hours(cfg.graceMs)}h · every ${every}`,

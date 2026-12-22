@@ -46,6 +46,28 @@ export function rotateBridge() {
   return request(`${BASE}/admin/bridge`, { method: 'POST', body: '{}' })
 }
 
+export function getStatus() {
+  return request(`${BASE}/admin/status`)
+}
+
+export function getOnboarding() {
+  return request(`${BASE}/admin/onboarding`)
+}
+
+export function putOnboarding(patch) {
+  return request(`${BASE}/admin/onboarding`, {
+    method: 'PUT',
+    body: JSON.stringify(patch ?? {}),
+  })
+}
+
+export function postAction(kind, payload = {}) {
+  return request(`${BASE}/admin/actions`, {
+    method: 'POST',
+    body: JSON.stringify({ kind, payload: payload ?? {} }),
+  })
+}
+
 // Panel servers for the pickers (name + game). Uses the panel's own API with
 // the session token the page already has; no plugin permissions involved.
 // Returns [] on failure so the page can fall back to typing an id.

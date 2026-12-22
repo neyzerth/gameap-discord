@@ -1,0 +1,23 @@
+{
+  "nextId": 12,
+  "items": [
+    {
+      "id": 11,
+      "kind": "send_message",
+      "payload": { "channelId": "222222222222222222", "title": "GameAP", "text": "Test message" },
+      "createdAt": 1766503600,
+      "expiresAt": 1766504200,
+      "status": "done",
+      "ackedAt": 1766503602,
+      "result": { "channelId": "222222222222222222" }
+    },
+    {
+      "id": 12,
+      "kind": "sync_now",
+      "payload": {},
+      "createdAt": 1766503610,
+      "expiresAt": 1766504210,
+      "status": "queued"
+    }
+  ]
+}

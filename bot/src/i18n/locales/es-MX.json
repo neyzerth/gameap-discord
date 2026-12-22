@@ -23,7 +23,6 @@
       "running": "🟢 encendido",
       "stopped": "⚪ apagado",
       "players": "Jugadores",
-      "autoStop": "Auto-apagado",
       "onlineNow": "En línea ahora",
       "noRcon": "RCON no está configurado en este servidor"
     },
@@ -53,27 +52,11 @@
       "none": "No hay jugadores en línea."
     },
     "autostop": {
-      "title": "{title} — auto-apagado",
-      "off": "desactivado",
-      "clockIdle": "⏳ {hours} h · {idle} inactivo",
-      "clockZero": "{hours} h · reloj de inactividad en 0",
       "warning": "⏳ Sin jugadores desde hace **{idle}** — se apaga en **{minutes} min** si nadie entra.",
       "warningFooter": "Auto-apagado tras {hours} h sin jugadores · /autostop {alias} hours:0 para desactivarlo",
       "stopped": "😴 Apagado tras **{idle}** sin jugadores.",
       "startAgainFooter": "Vuelve a encenderlo con /start {alias}",
-      "dryRunFooter": "DRY RUN — no se apagó nada",
-      "disabled": "**Desactivado.** Este servidor no se apagará solo.",
-      "enableField": "Actívalo",
-      "enableExample": "`/autostop {alias} hours:2`",
-      "summaryWarn": "Apaga el servidor tras **{hours} h** sin jugadores, con aviso **{warn} min** antes.",
-      "summaryNoWarn": "Apaga el servidor tras **{hours} h** sin jugadores, sin mensaje de aviso.",
-      "settingFrom": "Ajuste desde",
-      "settingOverride": "`/autostop` (Discord)",
-      "idleNow": "Inactivo ahora",
-      "stopsIn": "Se apaga en",
-      "notifiedIn": "Aviso en este Discord",
-      "noChannel": "no hay canal suscrito aquí — usa `/feed` para añadir uno",
-      "disableFooter": "Desactívalo con /autostop {alias} hours:0"
+      "dryRunFooter": "DRY RUN — no se apagó nada"
     },
     "language": {
       "title": "Idioma",
@@ -86,7 +69,6 @@
         "override": "`/language` (Discord)",
         "guild": "`config/guilds.json` (este guild)",
         "defaults": "`config/guilds.json` (defaults)",
-        "env": "`DEFAULT_LOCALE` (entorno)",
         "base": "idioma base del bot"
       }
     },
@@ -172,16 +154,6 @@
         "state": "Activa el feed (en este canal) o desactívalo"
       }
     },
-    "autostop": {
-      "description": "Apaga un servidor automáticamente tras N horas sin jugadores",
-      "summary": "auto-apagado cuando nadie juega",
-      "notes": "El reloj solo cuenta mientras el servidor está encendido con 0 jugadores; si está apagado, o el panel no puede saberlo, el reloj se reinicia. Que alguien entre lo reinicia, y hay 10 minutos de gracia después de /start, /stop o /restart. Solo operadores.",
-      "options": {
-        "server": "Id o alias del servidor",
-        "hours": "Horas sin jugadores antes de apagarlo (0 = desactivarlo)",
-        "warn": "Minutos de aviso en el feed antes de apagarlo (0 = sin aviso)"
-      }
-    },
     "help": {
       "description": "Cómo usar el bot: todos los comandos, ejemplos y tips",
       "notes": "La lista de comandos se genera con los comandos reales, así que siempre está al día.",
@@ -229,46 +201,6 @@
     "feed": {
       "title": "📣 Feed de entradas y salidas",
       "body": "El bot revisa la lista de jugadores cada ~20 s y publica \"entró\"/\"salió\" en el canal del feed.\n`/feed <server> off` lo silencia **en el canal donde ejecutas el comando**; `/feed <server> on` lo reactiva.\nSi un servidor está apagado no se anuncia nada (sin falsos \"todos salieron\")."
-    }
-  },
-  "power": {
-    "outage": {
-      "title": "⚡ Se fue la luz",
-      "body": "El homeserver pasó a batería. **{server}** sigue en línea; si la luz no vuelve se apagará solo.",
-      "charge": "Batería",
-      "runtime": "Autonomía"
-    },
-    "low": {
-      "title": "🔋 Batería baja — apagado inminente",
-      "body": "{server} se está apagando ahora."
-    },
-    "imminent": {
-      "title": "🔌 Sigue sin luz — apagado inminente",
-      "body": "{server} se apagará en aproximadamente un minuto para proteger sus datos. La luz no ha vuelto."
-    },
-    "restored": {
-      "title": "✅ Volvió la luz",
-      "body": "Corte de **{duration}**. El server sigue arriba.",
-      "bodyStopped": "Corte de **{duration}**. El server quedó apagado: prendanlo con `/start {alias}`."
-    },
-    "dryRun": "PRUEBA — no se mandó nada al juego ni se detuvo el server",
-    "game": {
-      "outage": {
-        "title": "Se fue la luz",
-        "subtitle": "El server sigue con batería",
-        "headline": "Se fue la luz en la casa.",
-        "body": "El server sigue funcionando con batería. Si no vuelve pronto, se apagará solo: guarda lo que estés haciendo."
-      },
-      "low": {
-        "title": "Batería baja",
-        "headline": "Batería baja.",
-        "body": "El server se apagará en unos segundos. Atentos al Discord cuando se reactive."
-      },
-      "imminent": {
-        "title": "Apagado inminente",
-        "headline": "El server se apagará en un momento.",
-        "body": "La luz no ha vuelto: el server se apagará en aproximadamente un minuto para protegerse. Vuelve cuando regrese la energía."
-      }
     }
   }
 }

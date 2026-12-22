@@ -1,11 +1,17 @@
 import { EmbedBuilder } from 'discord.js';
 import { feedTarget, localeFor, serverMeta } from './config.js';
 import { t, plural, supportedTags } from './i18n/index.js';
-import { formatDuration } from './autostop.js';
-import { formatOutage } from './power.js';
 import { log } from './logger.js';
 
 const COLOR = { online: 0x57f287, offline: 0x99aab5, warn: 0xfee75c, error: 0xed4245, info: 0x5865f2 };
+
+// "2h 05m" / "41m" — used by the relayed Idle Auto-Stop notice embeds.
+export function formatDuration(ms) {
+  const total = Math.max(0, Math.round((Number(ms) || 0) / 60000));
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  return hours > 0 ? `${hours}h ${String(minutes).padStart(2, '0')}m` : `${minutes}m`;
+}
 
 // Todos los embeds reciben el locale del guild como primer argumento: el mismo
 // aviso se envía a varios Discord y cada uno lo lee en su idioma.
@@ -37,7 +43,7 @@ export function serversEmbed(locale, servers) {
     .setTimestamp();
 }
 
-export function statusEmbed(locale, serverId, status, players, features, autoStop = null) {
+export function statusEmbed(locale, serverId, status, players, features) {
   const active = status?.processActive === true;
   const embed = new EmbedBuilder()
     .setColor(active ? COLOR.online : COLOR.offline)
@@ -55,14 +61,6 @@ export function statusEmbed(locale, serverId, status, players, features, autoSto
       },
     )
     .setTimestamp();
-
-  if (autoStop) {
-    embed.addFields({
-      name: t(locale, 'embeds.status.autoStop'),
-      value: autoStopValue(locale, autoStop),
-      inline: true,
-    });
-  }
 
   if (players?.length) {
     embed.addFields({
@@ -148,19 +146,7 @@ export function languageEmbed(locale, effective, source) {
     .setTimestamp();
 }
 
-// --- Auto-apagado por inactividad -------------------------------------------------
-
-// "⏳ 2h · 41m idle" / "2h · idle clock at 0" / "off"
-function autoStopValue(locale, autoStop) {
-  if (!autoStop || !autoStop.hours) return t(locale, 'embeds.autostop.off');
-  if (autoStop.idleMs > 0) {
-    return t(locale, 'embeds.autostop.clockIdle', {
-      hours: autoStop.hours,
-      idle: formatDuration(autoStop.idleMs),
-    });
-  }
-  return t(locale, 'embeds.autostop.clockZero', { hours: autoStop.hours });
-}
+// --- Idle Auto-Stop notices (relayed from the panel plugin) ----------------------
 
 export function autostopWarningEmbed(locale, serverId, idleMs, minutesLeft, cfg) {
   const alias = serverMeta(serverId).alias ?? serverId;
@@ -191,73 +177,6 @@ export function autoStopEmbed(locale, serverId, idleMs, { dryRun = false } = {})
         : t(locale, 'embeds.autostop.startAgainFooter', { alias }),
     })
     .setTimestamp();
-}
-
-// Embed de estado del comando /autostop (público).
-export function autostopStatusEmbed(locale, serverId, cfg, { idleMs = 0, minutesLeft = null, guildId = null } = {}) {
-  const alias = serverMeta(serverId).alias ?? serverId;
-  const embed = new EmbedBuilder()
-    .setColor(cfg ? COLOR.info : COLOR.offline)
-    .setTitle(t(locale, 'embeds.autostop.title', { title: title(serverId) }))
-    .setTimestamp();
-
-  if (!cfg) {
-    embed
-      .setDescription(t(locale, 'embeds.autostop.disabled'))
-      .addFields({
-        name: t(locale, 'embeds.autostop.enableField'),
-        value: t(locale, 'embeds.autostop.enableExample', { alias }),
-      });
-    return embed;
-  }
-
-  embed.setDescription(
-    cfg.warnMinutes > 0
-      ? t(locale, 'embeds.autostop.summaryWarn', { hours: cfg.hours, warn: cfg.warnMinutes })
-      : t(locale, 'embeds.autostop.summaryNoWarn', { hours: cfg.hours }),
-  );
-  embed.addFields(
-    {
-      name: t(locale, 'embeds.autostop.settingFrom'),
-      value: cfg.source === 'override' ? t(locale, 'embeds.autostop.settingOverride') : '`config/servers.json`',
-      inline: true,
-    },
-    {
-      name: t(locale, 'embeds.autostop.idleNow'),
-      value: idleMs > 0 ? formatDuration(idleMs) : '—',
-      inline: true,
-    },
-    {
-      name: t(locale, 'embeds.autostop.stopsIn'),
-      value: minutesLeft == null ? '—' : formatDuration(minutesLeft),
-      inline: true,
-    },
-  );
-
-  if (guildId !== null) {
-    const target = feedTarget(guildId, serverId);
-    embed.addFields({
-      name: t(locale, 'embeds.autostop.notifiedIn'),
-      value: target ? `<#${target}>` : t(locale, 'embeds.autostop.noChannel'),
-    });
-  }
-
-  embed.setFooter({ text: t(locale, 'embeds.autostop.disableFooter', { alias }) });
-  return embed;
-}
-
-// Envía un embed a todos los canales suscritos a ese servidor (fan-out por guild).
-// `buildEmbed(locale, guildId)` se llama por guild: cada Discord recibe el mismo
-// aviso en su propio idioma, nunca el de la config del primero de la lista.
-export async function fanOut(client, serverId, buildEmbed) {
-  let sent = 0;
-  for (const guild of client.guilds.cache.values()) {
-    const channelId = feedTarget(guild.id, serverId);
-    if (!channelId) continue;
-    const locale = localeFor(guild.id);
-    if (await sendToChannel(client, channelId, buildEmbed(locale, guild.id))) sent += 1;
-  }
-  return sent;
 }
 
 async function sendToChannel(client, channelId, embed) {
@@ -297,75 +216,4 @@ export async function announcePlayers(client, guildId, serverId, changes, total)
     .setTimestamp();
 
   return sendToChannel(client, channelId, embed);
-}
-
-// --- Corte de energía (UPS vía NUT) ----------------------------------------------
-//
-// Tres avisos, uno por etapa del UPS: se fue la luz (OB), batería baja (LB) y volvió
-// la luz (OL). El de batería baja es el único que puede llevar ping.
-
-export function powerOutageEmbed(locale, { label, charge = null, runtime = null }) {
-  return new EmbedBuilder()
-    .setColor(COLOR.warn)
-    .setTitle(t(locale, 'power.outage.title'))
-    .setDescription(t(locale, 'power.outage.body', { server: label }))
-    .addFields(
-      { name: t(locale, 'power.outage.charge'), value: charge == null ? '—' : `${charge}%`, inline: true },
-      { name: t(locale, 'power.outage.runtime'), value: runtime ?? '—', inline: true },
-    )
-    .setTimestamp();
-}
-
-export function powerLowEmbed(locale, { label }) {
-  return new EmbedBuilder()
-    .setColor(COLOR.error)
-    .setTitle(t(locale, 'power.low.title'))
-    .setDescription(t(locale, 'power.low.body', { server: label }))
-    .setTimestamp();
-}
-
-export function powerImminentEmbed(locale, { label }) {
-  return new EmbedBuilder()
-    .setColor(COLOR.error)
-    .setTitle(t(locale, 'power.imminent.title'))
-    .setDescription(t(locale, 'power.imminent.body', { server: label }))
-    .setTimestamp();
-}
-
-export function powerRestoredEmbed(locale, { duration, alias, stopped = false }) {
-  return new EmbedBuilder()
-    .setColor(COLOR.online)
-    .setTitle(t(locale, 'power.restored.title'))
-    .setDescription(
-      stopped
-        ? t(locale, 'power.restored.bodyStopped', { duration, alias })
-        : t(locale, 'power.restored.body', { duration }),
-    )
-    .setTimestamp();
-}
-
-// Payload del aviso. El ping es opt-in por evento y `allowedMentions` va explícito:
-// sin él, cualquier texto (o un nombre de jugador) podría mencionar a todos.
-export function powerMessage(embed, { mention = null } = {}) {
-  const content = mention ? String(mention).trim() : '';
-  return {
-    ...(content ? { content } : {}),
-    embeds: [embed],
-    allowedMentions: content ? { parse: ['everyone', 'roles', 'users'] } : { parse: [] },
-  };
-}
-
-export async function announcePower(client, channelId, embed, options = {}) {
-  try {
-    const channel = await client.channels.fetch(channelId);
-    if (!channel?.isTextBased()) {
-      log.warn(`power channel ${channelId} is not text based`);
-      return false;
-    }
-    await channel.send(powerMessage(embed, options));
-    return true;
-  } catch (err) {
-    log.warn(`could not announce the power notice to ${channelId}: ${err.message}`);
-    return false;
-  }
 }

@@ -1,10 +1,11 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
+// Runtime state kept on the bot host: feed baselines, notice cursors and the
+// last processed inbox action. Configuration lives only in the panel plugin
+// (config-source.js); no config files are read or written here.
+
 const STATE_FILE = () => process.env.STATE_FILE ?? './data/state.json';
-const FEEDS_FILE = () => process.env.FEEDS_STATE_FILE ?? './data/feeds.json';
-const AUTO_STOP_FILE = () => process.env.AUTOSTOP_FILE ?? './data/autostop.json';
-const LOCALES_FILE = () => process.env.LOCALES_STATE_FILE ?? './data/locale.json';
 
 function readJson(file, fallback) {
   try {
@@ -19,11 +20,16 @@ function writeJson(file, value) {
   writeFileSync(file, JSON.stringify(value, null, 2));
 }
 
-// { servers: { "<id>": {players, initialized, unknown} }, feeds: { "<guild>:<id>": {initialized} } }
+// { servers: { "<id>": {players, initialized, unknown} },
+//   feeds: { "<guild>:<id>": {initialized} },
+//   noticeCursors: { "<source>|<serverId|channel:id>": lastNoticeId },
+//   lastInboxId: 0 }
 export function load() {
   const state = readJson(STATE_FILE(), {});
   state.servers ??= {};
   state.feeds ??= {};
+  state.noticeCursors ??= {};
+  state.lastInboxId ??= 0;
   return state;
 }
 
@@ -31,35 +37,9 @@ export function save(state) {
   writeJson(STATE_FILE(), state);
 }
 
-// Runtime /feed toggles, kept out of the versioned config file.
-export function loadFeeds() {
-  return readJson(FEEDS_FILE(), {});
-}
-
-export function saveFeeds(feeds) {
-  writeJson(FEEDS_FILE(), feeds);
-}
-
-// Runtime /autostop overrides, mismo patrón que feeds.json: clave = id del servidor.
-export function loadAutoStop() {
-  return readJson(AUTO_STOP_FILE(), {});
-}
-
-export function saveAutoStop(overrides) {
-  writeJson(AUTO_STOP_FILE(), overrides);
-}
-
-// Idioma elegido con /language: clave = id del guild, valor = tag ('es-MX').
-export function loadLocales() {
-  return readJson(LOCALES_FILE(), {});
-}
-
-export function saveLocales(locales) {
-  writeJson(LOCALES_FILE(), locales);
-}
-
-// Estado compartido: el watcher y los comandos deben ver el MISMO objeto, porque el
-// watcher guarda cada tick y sobrescribiría lo que hubiera escrito un comando.
+// Estado compartido: el watcher, la bandeja y los comandos deben ver el MISMO
+// objeto, porque el watcher guarda cada tick y sobrescribiría lo que hubiera
+// escrito un comando.
 let shared = null;
 
 export function getState() {
@@ -67,7 +47,13 @@ export function getState() {
   return shared;
 }
 
-// Marca el momento del último control manual, para la gracia del auto-apagado.
+// Test hook: drop the memoized object so the next getState() re-reads the file.
+export function __resetStateForTests() {
+  shared = null;
+}
+
+// Marca el momento del último control manual de un servidor (se conserva para
+// el estado del servidor; ya no alimenta ningún auto-apagado propio).
 export function recordControl(serverId, action, nowMs = Date.now()) {
   const state = getState();
   const st = (state.servers[String(serverId)] ??= { players: [], initialized: false, unknown: false });

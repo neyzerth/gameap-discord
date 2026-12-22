@@ -1,0 +1,16 @@
+{
+  "version": "1.0.0",
+  "startedAt": 1766500000000,
+  "at": 1766503600000,
+  "app": { "id": "1234567890", "tag": "Gameap-bot#2986" },
+  "guilds": [
+    {
+      "id": "111111111111111111",
+      "name": "My Discord server",
+      "channels": [{ "id": "222222222222222222", "name": "minecraft-log" }],
+      "roles": [{ "id": "333333333333333333", "name": "mod" }]
+    }
+  ],
+  "latencyMs": 42,
+  "appliedRevision": 8
+}

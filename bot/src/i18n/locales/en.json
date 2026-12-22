@@ -23,7 +23,6 @@
       "running": "🟢 running",
       "stopped": "⚪ stopped",
       "players": "Players",
-      "autoStop": "Auto-stop",
       "onlineNow": "Online now",
       "noRcon": "RCON is not configured for this server"
     },
@@ -53,27 +52,11 @@
       "none": "No players online."
     },
     "autostop": {
-      "title": "{title} — auto-stop",
-      "off": "off",
-      "clockIdle": "⏳ {hours}h · {idle} idle",
-      "clockZero": "{hours}h · idle clock at 0",
       "warning": "⏳ No players for **{idle}** — stopping in **{minutes}m** unless someone joins.",
       "warningFooter": "Auto-stop after {hours}h idle · /autostop {alias} hours:0 to disable",
       "stopped": "😴 Stopped after **{idle}** with no players.",
       "startAgainFooter": "Start it again with /start {alias}",
-      "dryRunFooter": "DRY RUN — nothing was stopped",
-      "disabled": "**Disabled.** This server will not stop by itself.",
-      "enableField": "Enable it",
-      "enableExample": "`/autostop {alias} hours:2`",
-      "summaryWarn": "Stops the server after **{hours}h** with no players, with a warning **{warn}m** before.",
-      "summaryNoWarn": "Stops the server after **{hours}h** with no players, with no warning message.",
-      "settingFrom": "Setting from",
-      "settingOverride": "`/autostop` (Discord)",
-      "idleNow": "Idle now",
-      "stopsIn": "Stops in",
-      "notifiedIn": "Notified in this Discord",
-      "noChannel": "no channel subscribed here — use `/feed` to add one",
-      "disableFooter": "Disable with /autostop {alias} hours:0"
+      "dryRunFooter": "DRY RUN — nothing was stopped"
     },
     "language": {
       "title": "Language",
@@ -86,7 +69,6 @@
         "override": "`/language` (Discord)",
         "guild": "`config/guilds.json` (this guild)",
         "defaults": "`config/guilds.json` (defaults)",
-        "env": "`DEFAULT_LOCALE` (environment)",
         "base": "bot base language"
       }
     },
@@ -172,16 +154,6 @@
         "state": "Turn the feed on (this channel) or off"
       }
     },
-    "autostop": {
-      "description": "Stop a server automatically after N hours without players",
-      "summary": "auto-shutdown when nobody plays",
-      "notes": "The clock only counts while the server is up with 0 players; if it is off, or the panel cannot tell, the clock resets. Anyone joining resets it, and 10 minutes of grace apply after /start, /stop or /restart. Operators only.",
-      "options": {
-        "server": "Server id or alias",
-        "hours": "Hours without players before stopping (0 = turn it off)",
-        "warn": "Minutes of warning in the feed before stopping (0 = no warning)"
-      }
-    },
     "help": {
       "description": "How to use the bot: every command, examples and tips",
       "notes": "The command list is generated from the live commands, so it is always up to date.",
@@ -229,46 +201,6 @@
     "feed": {
       "title": "📣 Join/leave feed",
       "body": "A watcher checks the player list every ~20 s and posts \"joined\"/\"left\" in the feed channel.\n`/feed <server> off` silences it **in the channel where you run the command**; `/feed <server> on` brings it back.\nIf a server is stopped, nothing is announced (no fake \"everyone left\" bursts)."
-    }
-  },
-  "power": {
-    "outage": {
-      "title": "⚡ Mains power lost",
-      "body": "The homeserver switched to battery. **{server}** is still online; if the mains do not come back it will shut down by itself.",
-      "charge": "Battery",
-      "runtime": "Runtime"
-    },
-    "low": {
-      "title": "🔋 Low battery — shutdown imminent",
-      "body": "{server} is shutting down now."
-    },
-    "imminent": {
-      "title": "🔌 Outage still on — shutdown imminent",
-      "body": "{server} will shut down in about a minute to protect its data. The power is still out."
-    },
-    "restored": {
-      "title": "✅ Mains power is back",
-      "body": "Outage of **{duration}**. The server is still up.",
-      "bodyStopped": "Outage of **{duration}**. The server was stopped: start it again with `/start {alias}`."
-    },
-    "dryRun": "DRY RUN — nothing was sent to the game and nothing was stopped",
-    "game": {
-      "outage": {
-        "title": "Mains power lost",
-        "subtitle": "Running on battery",
-        "headline": "Mains power was lost.",
-        "body": "The server keeps running on battery. If the mains do not come back soon it will shut down by itself — save what you are doing."
-      },
-      "low": {
-        "title": "Low battery",
-        "headline": "Low battery.",
-        "body": "The server will shut down in a few seconds. Watch Discord for when it comes back."
-      },
-      "imminent": {
-        "title": "Shutdown imminent",
-        "headline": "The server is shutting down soon.",
-        "body": "The power is still out: the server will shut down in about a minute to protect itself. It will be back when the power returns."
-      }
     }
   }
 }

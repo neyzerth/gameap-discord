@@ -3,7 +3,9 @@
 ## Requirements
 
 - Node **>=22** (uses ESM, global `fetch`, `--env-file`, and `node --test`).
-- `npm install` once in `/opt/gameap-discord-bot`.
+- `npm install` once in the repository's `bot/` directory.
+- Go 1.27 only if you also work on the panel plugin under `plugin/` (see
+  [docs/development.md](../../docs/development.md)).
 
 ```bash
 npm test                  # the suite, no network or Discord
@@ -17,22 +19,26 @@ docker compose pull && docker compose up -d   # the published image (local build
 
 ```
 src/
-  index.js           discord.js client, interaction router, guildCreate, shutdown
+  index.js           discord.js client, interaction router, startup, shutdown
   registry.js        loads src/commands/*.js + usageOf() for help
-  config.js          multi-guild resolution (alias, visibility, feed, overrides)
-  config-source.js   panel plugin sync, bundle validation, hot reload, file fallback, auto-seed
-  overrides.js       /feed, /autostop and /language writes (panel plugin + local mirror)
+  config.js          in-memory sections + multi-guild resolution (alias, visibility, feed, locale, notices)
+  config-source.js   panel plugin poll, bundle validation, hot reload (revision + sync_now)
+  presence.js        presence heartbeat to POST /api/plugins/discordconfig/bot/ping
+  inbox.js           panel action inbox: send_message, sync_now, reregister_commands
+  notices.js         relay of notices from other plugins (idle, stopped, message)
+  overrides.js       /feed and /language override writes through POST /bot/overrides
   permissions.js     isOperator(member, command) from commandRoles / operatorRoleIds (+ Administrator bypass)
   command-permissions.js  pure Discord-side overwrites for the gated commands
   check-permissions.js    read-only audit of the per-guild grants (npm run check:permissions)
   discord-app.js     resolves the application id from the token (deploy + check)
   gameap.js          panel HTTP client (15 s timeout)
-  watcher.js         polling cycle and announce decision
-  autostop.js        pure idle clock (resolveAutoStop, accumulateIdle, evaluateIdle)
+  watcher.js         player polling cycle, announce decision, notice tick
+  logfeed.js         log-file player source for servers with logPath
   events.js          scheduled messages: normalization, due/expired, sent marks (pure)
-  event-watch.js     timer that posts config/event.json entries (no-op when absent)
-  state.js           persistence (state.json, feeds.json, autostop.json) and pure diff()
-  embeds.js          status/control/confirm embeds, auto-stop notices, and fan-out
+  event-watch.js     timer that posts the panel's event section (no-op when disabled)
+  custom-commands.js per-guild custom commands from the panel's commands section
+  state.js           persistence (state.json only) and pure diff()
+  embeds.js          status/control/confirm embeds, notice embeds, and fan-out
   help.js            general and per-command help, generated from live commands
   logger.js          leveled logging
   i18n/
@@ -41,15 +47,21 @@ src/
     commands.js      localizes descriptions and options (names stay English)
     discord-locales.js  our tags -> Discord's (es-MX -> es-419)
     locales/         en.json (defines every key), es-MX.json
-  commands/          11 commands: help.js, servers.js, status.js, players.js, start.js,
-                     stop.js, restart.js, rcon.js, feed.js, autostop.js, language.js
-  *.test.js          state, config, autostop, help, language, i18n, permissions, gating, command-permissions,
- *                  custom-commands
+  commands/          10 commands: help.js, servers.js, status.js, players.js, start.js,
+                     stop.js, restart.js, rcon.js, feed.js, language.js
+  *.test.js          state, config, config-source, presence, inbox, notices, overrides,
+                     permissions, gating, command-permissions, custom-commands, events,
+                     logfeed, help, language, i18n, coverage
 docs/                this documentation
 ```
 
 Golden rule: **no Discord logic inside `gameap.js`**, and no state-display logic inside
 commands. Commands are thin: guard → resolve → call → embed.
+
+The **Dockerfile** copies only `package*.json` and `src/`: there are no local config files to bake
+into the image (`.dockerignore` also keeps `.env` and `data/` out). The bot version comes from the
+repository's root **`VERSION`** file; `bot/package.json` and the lockfiles must match it, enforced by
+`npm run check:version`.
 
 ## Adding a command (5 steps)
 
@@ -95,14 +107,16 @@ export async function execute(interaction) {
    fails if the text is not in the catalogs (`commands.myCommand.description` and
    `commands.myCommand.options.server`, see [Adding a language](#adding-a-language)).
 4. `npm run deploy` to register it on Discord (global).
-5. `docker compose pull && docker compose up -d` so the bot loads it (`loaded N commands`).
+5. `docker compose pull && docker compose up -d` so the bot loads it (`loaded N commands` in the
+   startup log).
 
 Conventions:
 
 - One command per file; export `data`, `execute`, `help` and, when applicable, `autocomplete`.
 - User-facing text is **localized**: descriptions and options come from the catalogs (English
   base + `es-MX`, picked per guild — see [i18n.md](i18n.md)). Documentation is written in English.
-- User errors with `MessageFlags.Ephemeral` when they're only for the invoker; result embeds are public.
+- User errors use `MessageFlags.Ephemeral` when they're only for the invoker; result embeds are
+  public.
 - Information commands don't use `guardOperator`; control commands do.
 - Commands use `setContexts(InteractionContextType.Guild)`: no DMs.
 
@@ -118,10 +132,11 @@ it one-to-one. To add a language:
 3. `npm test` — the parity guards catch missing/extra keys, keys the code asks for that do not
    exist, and user-facing strings that leaked back into the code.
 4. `npm run deploy` to publish the localizations.
+5. Use `/language locale:<tag>` in a guild or set the locale in the panel's guilds section.
 
 The language is **per guild**; `/language locale:auto` clears the override and the guild falls
-back to `guilds.json`, `defaults`, `DEFAULT_LOCALE`, then English. See [i18n.md](i18n.md) for the
-full detail.
+back to the panel's guild locale, `defaults`, then English. See [i18n.md](i18n.md) for the full
+detail.
 
 ## Tests
 
@@ -129,19 +144,23 @@ full detail.
 
 | File | What it covers |
 |---|---|
-| `state.test.js` | `diff()` (joins/leaves/baseline), `state.json` and `feeds.json` round-trip |
-| `config.test.js` | alias resolution, per-guild visibility, `feedTarget` precedence, `pollTargets` |
-| `config-source.test.js` | bundle validation, apply on revision change, change detection, unseeded/invalid/unreachable fallback, auto-seed |
-| `overrides.test.js` | `/feed`, `/autostop`, `/language` writes: files mode, panel plugin mode with the bridge token, local fallback on a failed write |
-| `custom-commands-register.test.js` | per-guild registration of config commands and clearing a guild whose commands went away |
+| `state.test.js` | `diff()` (joins/leaves/baseline), `state.json` round-trip, control markers |
+| `config.test.js` | alias resolution, per-guild visibility, `feedTarget` precedence, `pollTargets`, locale resolution, notice sources |
+| `config-source.test.js` | bundle validation, apply on revision change, change detection, unseeded/invalid/unreachable handling (no local fallback), notices sources |
+| `presence.test.js` | presence payload shape, periodic publish and disabled-without-token |
+| `inbox.test.js` | inbox draining after `lastInboxId`, `send_message`, `sync_now`, `reregister_commands`, ack and expiry |
+| `notices.test.js` | notice polling per source, cursor persistence, `idle`/`stopped`/`message` embeds, explicit channel and `pluginNotices` switch |
+| `overrides.test.js` | `/feed` and `/language` writes: panel plugin mode with the bridge token, local application when the write fails or no token |
+| `custom-commands.test.js` / `custom-commands-register.test.js` | custom command validation/rendering and per-guild registration/clearing |
+| `events.test.js` | scheduled events: normalization, due/expired, grace window, sent marks |
+| `logfeed.test.js` | log-file player parsing and baseline behavior |
 | `help.test.js` | that **all** commands have help and a category, `usageOf()` per command, that embeds build, and `/help` autocomplete |
-| `autostop.test.js` | config resolution, clock accumulation/reset/freeze, warn/stop, duration format, `/autostop` contract and its embeds |
 | `language.test.js` | `/language` contract: show, set, `auto` to clear, unknown locale, autocomplete |
 | `i18n.test.js` | `t()`/`plural()` behavior, locale resolution and fallbacks, catalog completeness, Discord locale mapping |
 | `coverage.test.js` | every key the code asks for exists in the base catalog; no user-facing string left in the code |
 
-Tests inject config with `__setConfig()` (they don't touch the filesystem) and write to temporary
-paths via `STATE_FILE`/`FEEDS_STATE_FILE`.
+Tests inject config with `__setConfig()` / `__setConfigSourceDeps()` and write to temporary paths via
+`STATE_FILE`.
 
 ## Testing the feed without real players
 
@@ -164,15 +183,9 @@ With the real list empty, the bot publishes `🔴 left: alice` in the subscribed
 verifies in one shot: the watcher, `feedTarget()`, channel permissions, and the embed format.
 Delete the message afterwards if the channel is production.
 
-**Two traps when testing auto-stop** (learned the hard way; read them before touching `state.json`):
-
-1. **Injecting `idleMs` with `docker restart` doesn't work**: on SIGTERM the process **saves its
-   in-memory state** and overwrites your edit. You have to `docker stop gameap-bot` → edit
-   `state.json` → `docker start gameap-bot`.
-2. **`AUTOSTOP_DRY_RUN=true` in `.env` doesn't apply with `docker restart`/`start`**: container
-   variables are fixed when the container is **created**. After editing `.env` you have to
-   `docker compose up -d --force-recreate`, and verify with
-   `docker exec gameap-bot printenv AUTOSTOP_DRY_RUN` (empty = normal mode, **really stops**).
+**Trap when editing `state.json`**: on SIGTERM the process saves its in-memory state and overwrites
+your edit. Stop the container first (`docker stop gameap-bot`), edit `data/state.json`, then
+`docker start gameap-bot`.
 
 ## Verifying command registration
 
@@ -190,6 +203,6 @@ curl -s "https://discord.com/api/v10/applications/<APP_ID>/guilds/<GUILD_ID>/com
 - `/kick` and `/ban` using `rconFeatures().playersManage/playersKick/playersBan` (already read, not used).
 - Direct link to the panel console in the footer of control embeds.
 - Container healthcheck (for example, write a timestamp in `data/state.json` and check it).
-- Automatic per-guild registration in `guildCreate` (today it only logs the new guild and asks
-  you to edit `config/guilds.json`).
+- Automatic per-guild custom command registration on `guildCreate` (today `guildCreate` logs the
+  guild and its channels so the panel onboarding/pickers can use the new ids).
 - Feed metrics (notices sent, failures) on a local endpoint.

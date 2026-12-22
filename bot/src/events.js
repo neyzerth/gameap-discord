@@ -1,9 +1,9 @@
 // One-shot scheduled messages: what to post, where, and whether it is due yet.
 //
 // Pure decisions only — no Discord, no timers, no files. The loop that actually
-// posts lives in event-watch.js, and `config/event.json` is read by config.js.
+// posts lives in event-watch.js, and the `event` section served by the panel
 //
-// Optional feature: with no `config/event.json` (or `enabled: false`) the loop
+// Optional feature: with no event section (or `enabled: false`) the loop
 // never starts and the bot behaves exactly as before.
 //
 // Why a scheduler at all: some things the bot says on purpose are not a reaction

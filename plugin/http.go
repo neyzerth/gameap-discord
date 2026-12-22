@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -11,7 +12,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	pluginproto "github.com/gameap/gameap/pkg/plugin/proto"
 	"github.com/gameap/gameap/pkg/plugin/sdk/storage"
@@ -20,7 +23,9 @@ import (
 const (
 	bundleKey      = "bundle"
 	bridgeTokenKey = "bridge/token"
-	discordMetaKey = "discord/meta"
+	presenceKey    = "presence"
+	inboxKey       = "inbox"
+	onboardingKey  = "onboarding"
 	botTokenHeader = "X-Bot-Token"
 )
 
@@ -71,6 +76,27 @@ func (p *DiscordBotPlugin) GetHTTPRoutes(
 				Description:  "Read or rotate the bot bridge token",
 			},
 			{
+				Path:         "/admin/actions",
+				Methods:      []string{http.MethodPost},
+				RequiresAuth: true,
+				AdminOnly:    true,
+				Description:  "Queue a panel -> bot action (send_message, sync_now, reregister_commands)",
+			},
+			{
+				Path:         "/admin/status",
+				Methods:      []string{http.MethodGet},
+				RequiresAuth: true,
+				AdminOnly:    true,
+				Description:  "Bot presence, recent inbox actions and onboarding progress",
+			},
+			{
+				Path:         "/admin/onboarding",
+				Methods:      []string{http.MethodGet, http.MethodPut},
+				RequiresAuth: true,
+				AdminOnly:    true,
+				Description:  "Read or update the onboarding wizard progress",
+			},
+			{
 				Path:         "/bot/overrides",
 				Methods:      []string{http.MethodPost},
 				RequiresAuth: true,
@@ -78,18 +104,25 @@ func (p *DiscordBotPlugin) GetHTTPRoutes(
 				Description:  "Set or clear one runtime override (bot, bridge token required)",
 			},
 			{
-				Path:         "/bot/import",
+				Path:         "/bot/ping",
 				Methods:      []string{http.MethodPost},
 				RequiresAuth: true,
 				AdminOnly:    false,
-				Description:  "First-time seed of the configuration from the bot (bridge token required)",
+				Description:  "Bot presence heartbeat: version, app id, guilds/channels/roles, applied revision (bridge token required)",
 			},
 			{
-				Path:         "/bot/meta",
+				Path:         "/bot/inbox",
+				Methods:      []string{http.MethodGet},
+				RequiresAuth: true,
+				AdminOnly:    false,
+				Description:  "Queued panel -> bot actions after ?after=<id> (bridge token required)",
+			},
+			{
+				Path:         "/bot/ack",
 				Methods:      []string{http.MethodPost},
 				RequiresAuth: true,
 				AdminOnly:    false,
-				Description:  "Discord guild/channel/role names reported by the bot (bridge token required)",
+				Description:  "Acknowledge one executed action (bridge token required)",
 			},
 		},
 	}, nil
@@ -114,7 +147,26 @@ func (p *DiscordBotPlugin) HandleHTTPRequest(
 		if req.Method != http.MethodPost {
 			return jsonError(http.StatusMethodNotAllowed, "method not allowed"), nil
 		}
-		return p.handleImport(ctx, req.Body, false)
+		return p.handleImport(ctx, req.Body)
+	case "/admin/actions":
+		if req.Method != http.MethodPost {
+			return jsonError(http.StatusMethodNotAllowed, "method not allowed"), nil
+		}
+		return p.handleAdminAction(ctx, req.Body)
+	case "/admin/status":
+		if req.Method != http.MethodGet {
+			return jsonError(http.StatusMethodNotAllowed, "method not allowed"), nil
+		}
+		return p.handleAdminStatus(ctx)
+	case "/admin/onboarding":
+		switch req.Method {
+		case http.MethodGet:
+			return p.handleGetOnboarding(ctx)
+		case http.MethodPut:
+			return p.handlePutOnboarding(ctx, req.Body)
+		default:
+			return jsonError(http.StatusMethodNotAllowed, "method not allowed"), nil
+		}
 	case "/admin/overrides":
 		if req.Method != http.MethodPut {
 			return jsonError(http.StatusMethodNotAllowed, "method not allowed"), nil
@@ -137,22 +189,30 @@ func (p *DiscordBotPlugin) HandleHTTPRequest(
 			return resp, nil
 		}
 		return p.handlePutOverride(ctx, req.Body)
-	case "/bot/import":
+	case "/bot/ping":
 		if req.Method != http.MethodPost {
 			return jsonError(http.StatusMethodNotAllowed, "method not allowed"), nil
 		}
 		if resp, ok := checkBotToken(ctx, req); !ok {
 			return resp, nil
 		}
-		return p.handleImport(ctx, req.Body, true)
-	case "/bot/meta":
+		return p.handleBotPing(ctx, req.Body)
+	case "/bot/inbox":
+		if req.Method != http.MethodGet {
+			return jsonError(http.StatusMethodNotAllowed, "method not allowed"), nil
+		}
+		if resp, ok := checkBotToken(ctx, req); !ok {
+			return resp, nil
+		}
+		return p.handleBotInbox(ctx, req)
+	case "/bot/ack":
 		if req.Method != http.MethodPost {
 			return jsonError(http.StatusMethodNotAllowed, "method not allowed"), nil
 		}
 		if resp, ok := checkBotToken(ctx, req); !ok {
 			return resp, nil
 		}
-		return p.handlePutDiscordMeta(ctx, req.Body)
+		return p.handleBotAck(ctx, req.Body)
 	default:
 		return jsonError(http.StatusNotFound, "not found"), nil
 	}
@@ -174,48 +234,226 @@ type importRequest struct {
 	Overrides map[string]map[string]json.RawMessage `json:"overrides"`
 }
 
-// handleGetConfig returns the whole document. `seeded: false` tells the bot the
-// plugin has never been configured and that it should keep using its local
-// files as the source of truth. `discord` carries the names the bot reported
-// (guilds, channels, roles) for the page; it is not part of the bundle.
+// handleGetConfig returns the whole document. `discord` is derived from the
+// stored presence (guild/channel/role names for the page) and `presence` is the
+// raw heartbeat document; neither is part of the bundle.
 func (p *DiscordBotPlugin) handleGetConfig(ctx context.Context) (*pluginproto.HTTPResponse, error) {
 	bundle, err := loadBundle(ctx)
 	if err != nil {
 		return jsonError(http.StatusInternalServerError, "cannot read the configuration"), nil
 	}
-	meta, err := loadDiscordMeta(ctx)
+	presence, err := loadPresenceRaw(ctx)
 	if err != nil {
-		meta = emptyDiscordMeta
+		presence = nil
 	}
-	return jsonResponse(http.StatusOK, configResponse{Bundle: bundle, Discord: meta, MinBotVersion: MinBotVersion}), nil
+	return jsonResponse(http.StatusOK, configResponse{
+		Bundle:        bundle,
+		Discord:       DiscordNamesFromPresence(presence),
+		Presence:      presenceOrNull(presence),
+		MinBotVersion: MinBotVersion,
+	}), nil
 }
 
 type configResponse struct {
 	Bundle
 	Discord       json.RawMessage `json:"discord"`
+	Presence      json.RawMessage `json:"presence"`
 	MinBotVersion string          `json:"minBotVersion"`
 }
 
-func (p *DiscordBotPlugin) handlePutDiscordMeta(ctx context.Context, body []byte) (*pluginproto.HTTPResponse, error) {
-	raw := json.RawMessage(body)
-	if err := ValidateDiscordMeta(raw); err != nil {
+// --- presence, inbox and onboarding ----------------------------------------------------
+
+func presenceOrNull(raw json.RawMessage) json.RawMessage {
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return json.RawMessage("null")
+	}
+	return raw
+}
+
+func loadPresenceRaw(ctx context.Context) (json.RawMessage, error) {
+	raw, found, err := storageGet(ctx, presenceKey)
+	if err != nil {
+		return nil, err
+	}
+	if !found || len(raw) == 0 {
+		return nil, nil
+	}
+	return json.RawMessage(raw), nil
+}
+
+func (p *DiscordBotPlugin) handleBotPing(ctx context.Context, body []byte) (*pluginproto.HTTPResponse, error) {
+	raw := json.RawMessage(bytes.TrimSpace(body))
+	if err := ValidatePresence(raw); err != nil {
 		return jsonError(http.StatusUnprocessableEntity, err.Error()), nil
 	}
-	if err := storageSet(ctx, discordMetaKey, compactJSON(raw)); err != nil {
-		return jsonError(http.StatusInternalServerError, "cannot save the discord metadata"), nil
+	if err := storageSet(ctx, presenceKey, compactJSON(raw)); err != nil {
+		return jsonError(http.StatusInternalServerError, "cannot save the presence"), nil
 	}
 	return jsonResponse(http.StatusOK, map[string]bool{"ok": true}), nil
 }
 
-func loadDiscordMeta(ctx context.Context) (json.RawMessage, error) {
-	raw, found, err := storageGet(ctx, discordMetaKey)
+func loadInbox(ctx context.Context) (Inbox, error) {
+	raw, found, err := storageGet(ctx, inboxKey)
 	if err != nil {
-		return emptyDiscordMeta, err
+		return NewInbox(), err
 	}
 	if !found || len(raw) == 0 {
-		return emptyDiscordMeta, nil
+		return NewInbox(), nil
 	}
-	return json.RawMessage(raw), nil
+	var inbox Inbox
+	if err := json.Unmarshal(raw, &inbox); err != nil {
+		return NewInbox(), errors.New("stored inbox is not valid JSON")
+	}
+	inbox.Normalize()
+	return inbox, nil
+}
+
+func saveInbox(ctx context.Context, inbox Inbox) error {
+	payload, err := json.Marshal(inbox)
+	if err != nil {
+		return err
+	}
+	return storageSet(ctx, inboxKey, payload)
+}
+
+func (p *DiscordBotPlugin) handleBotInbox(ctx context.Context, req *pluginproto.HTTPRequest) (*pluginproto.HTTPResponse, error) {
+	after := int64(0)
+	if qp, ok := req.GetQueryParams()["after"]; ok && len(qp.GetValues()) > 0 {
+		parsed, err := strconv.ParseInt(strings.TrimSpace(qp.GetValues()[0]), 10, 64)
+		if err != nil || parsed < 0 {
+			return jsonError(http.StatusBadRequest, "after must be a non-negative integer"), nil
+		}
+		after = parsed
+	}
+	inbox, err := loadInbox(ctx)
+	if err != nil {
+		return jsonError(http.StatusInternalServerError, "cannot read the action inbox"), nil
+	}
+	return jsonResponse(http.StatusOK, map[string]any{"nextId": inbox.NextID, "items": inbox.ItemsAfter(after)}), nil
+}
+
+type ackRequest struct {
+	ID     int64           `json:"id"`
+	OK     bool            `json:"ok"`
+	Error  string          `json:"error"`
+	Result json.RawMessage `json:"result"`
+}
+
+func (p *DiscordBotPlugin) handleBotAck(ctx context.Context, body []byte) (*pluginproto.HTTPResponse, error) {
+	var input ackRequest
+	if err := json.Unmarshal(body, &input); err != nil {
+		return jsonError(http.StatusBadRequest, "invalid JSON body"), nil
+	}
+	if input.ID <= 0 {
+		return jsonError(http.StatusBadRequest, "id is required"), nil
+	}
+	inbox, err := loadInbox(ctx)
+	if err != nil {
+		return jsonError(http.StatusInternalServerError, "cannot read the action inbox"), nil
+	}
+	item, found, already := inbox.Ack(input.ID, input.OK, input.Error, input.Result, time.Now().Unix())
+	if !found {
+		return jsonError(http.StatusNotFound, "action not found"), nil
+	}
+	if already {
+		return jsonError(http.StatusConflict, "action was already acknowledged"), nil
+	}
+	if err := saveInbox(ctx, inbox); err != nil {
+		return jsonError(http.StatusInternalServerError, "cannot save the action inbox"), nil
+	}
+	return jsonResponse(http.StatusOK, item), nil
+}
+
+type actionRequest struct {
+	Kind    string          `json:"kind"`
+	Payload json.RawMessage `json:"payload"`
+}
+
+func (p *DiscordBotPlugin) handleAdminAction(ctx context.Context, body []byte) (*pluginproto.HTTPResponse, error) {
+	var input actionRequest
+	if err := json.Unmarshal(body, &input); err != nil {
+		return jsonError(http.StatusBadRequest, "invalid JSON body"), nil
+	}
+	inbox, err := loadInbox(ctx)
+	if err != nil {
+		return jsonError(http.StatusInternalServerError, "cannot read the action inbox"), nil
+	}
+	item, err := inbox.Enqueue(input.Kind, input.Payload, time.Now().Unix())
+	if err != nil {
+		return jsonError(http.StatusUnprocessableEntity, err.Error()), nil
+	}
+	if err := saveInbox(ctx, inbox); err != nil {
+		return jsonError(http.StatusInternalServerError, "cannot save the action inbox"), nil
+	}
+	return jsonResponse(http.StatusOK, item), nil
+}
+
+func (p *DiscordBotPlugin) handleAdminStatus(ctx context.Context) (*pluginproto.HTTPResponse, error) {
+	presence, err := loadPresenceRaw(ctx)
+	if err != nil {
+		return jsonError(http.StatusInternalServerError, "cannot read the presence"), nil
+	}
+	inbox, err := loadInbox(ctx)
+	if err != nil {
+		return jsonError(http.StatusInternalServerError, "cannot read the action inbox"), nil
+	}
+	onboarding, err := loadOnboarding(ctx)
+	if err != nil {
+		return jsonError(http.StatusInternalServerError, "cannot read the onboarding"), nil
+	}
+	return jsonResponse(http.StatusOK, map[string]any{
+		"presence":   presenceOrNull(presence),
+		"inbox":      map[string]any{"nextId": inbox.NextID, "items": inbox.Recent(20)},
+		"onboarding": onboarding,
+		"plugin": map[string]any{
+			"version":       version,
+			"minBotVersion": MinBotVersion,
+			"schemaVersion": SchemaVersion,
+		},
+	}), nil
+}
+
+func loadOnboarding(ctx context.Context) (Onboarding, error) {
+	raw, found, err := storageGet(ctx, onboardingKey)
+	if err != nil || !found || len(raw) == 0 {
+		return Onboarding{}, err
+	}
+	var doc Onboarding
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return Onboarding{}, errors.New("stored onboarding is not valid JSON")
+	}
+	return doc, nil
+}
+
+func saveOnboarding(ctx context.Context, doc Onboarding) error {
+	payload, err := json.Marshal(doc)
+	if err != nil {
+		return err
+	}
+	return storageSet(ctx, onboardingKey, payload)
+}
+
+func (p *DiscordBotPlugin) handleGetOnboarding(ctx context.Context) (*pluginproto.HTTPResponse, error) {
+	doc, err := loadOnboarding(ctx)
+	if err != nil {
+		return jsonError(http.StatusInternalServerError, "cannot read the onboarding"), nil
+	}
+	return jsonResponse(http.StatusOK, doc), nil
+}
+
+func (p *DiscordBotPlugin) handlePutOnboarding(ctx context.Context, body []byte) (*pluginproto.HTTPResponse, error) {
+	cur, err := loadOnboarding(ctx)
+	if err != nil {
+		return jsonError(http.StatusInternalServerError, "cannot read the onboarding"), nil
+	}
+	next, err := applyOnboardingUpdate(cur, body, time.Now().Unix())
+	if err != nil {
+		return jsonError(http.StatusUnprocessableEntity, err.Error()), nil
+	}
+	if err := saveOnboarding(ctx, next); err != nil {
+		return jsonError(http.StatusInternalServerError, "cannot save the onboarding"), nil
+	}
+	return jsonResponse(http.StatusOK, next), nil
 }
 
 func (p *DiscordBotPlugin) handlePutSection(ctx context.Context, body []byte) (*pluginproto.HTTPResponse, error) {
@@ -246,10 +484,8 @@ func (p *DiscordBotPlugin) handlePutSection(ctx context.Context, body []byte) (*
 	return jsonResponse(http.StatusOK, map[string]any{"revision": bundle.Revision}), nil
 }
 
-// handleImport replaces the whole document. `fromBot` is the first-time seed
-// the bot sends when the plugin is still empty; once seeded, only the admin
-// route can replace it (the bot never overwrites panel edits by accident).
-func (p *DiscordBotPlugin) handleImport(ctx context.Context, body []byte, fromBot bool) (*pluginproto.HTTPResponse, error) {
+// handleImport replaces the whole document (admin route only).
+func (p *DiscordBotPlugin) handleImport(ctx context.Context, body []byte) (*pluginproto.HTTPResponse, error) {
 	var input importRequest
 	if err := json.Unmarshal(body, &input); err != nil {
 		return jsonError(http.StatusBadRequest, "invalid JSON body"), nil
@@ -259,16 +495,13 @@ func (p *DiscordBotPlugin) handleImport(ctx context.Context, body []byte, fromBo
 	if err != nil {
 		return jsonError(http.StatusInternalServerError, "cannot read the configuration"), nil
 	}
-	if fromBot && bundle.Seeded {
-		return jsonError(http.StatusConflict, "the plugin configuration is already seeded"), nil
-	}
 	if err := bundle.Seed(input.Sections, input.Overrides); err != nil {
 		return jsonError(http.StatusUnprocessableEntity, err.Error()), nil
 	}
 	if err := saveBundle(ctx, bundle); err != nil {
 		return jsonError(http.StatusInternalServerError, "cannot save the configuration"), nil
 	}
-	logger.Info("discord bot configuration imported", "from_bot", fromBot, "revision", bundle.Revision)
+	logger.Info("discord bot configuration imported", "revision", bundle.Revision)
 	return jsonResponse(http.StatusOK, map[string]any{"revision": bundle.Revision, "seeded": true}), nil
 }
 

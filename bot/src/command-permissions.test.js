@@ -1,6 +1,5 @@
 // The Discord-side visibility of the gated commands: which permission
 // overwrites each guild gets, from its commandRoles / operatorRoleIds.
-import './test-config.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 

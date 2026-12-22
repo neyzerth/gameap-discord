@@ -1,29 +1,17 @@
-// Runtime overrides written from Discord commands (/feed, /autostop, /language).
+// Runtime overrides written from Discord commands (/feed, /language).
 //
-// The panel plugin is the source of truth: when the bot runs from it, the
-// override is persisted through POST /api/plugins/discordconfig/bot/overrides with
-// the bridge token. The local data/*.json files stay as the fallback (files
-// mode, or when the panel is unreachable at the moment of the write), so the
-// command keeps working and the bot self-heals to the panel state on the next
-// applied revision.
+// The panel plugin is the source of truth: the override is persisted through
+// POST /api/plugins/discordconfig/bot/overrides with the bridge token. The
+// change is applied in memory immediately so the command answers with the new
+// value; if the panel write fails the change stays applied locally until the
+// panel serves another revision (which then wins).
 
 import {
-  configSource,
-  currentAutoStop,
   currentFeeds,
   currentLocales,
-  setAutoStopOverrides,
   setLocaleOverrides,
   setOverrides,
 } from './config.js';
-import {
-  loadAutoStop,
-  loadFeeds,
-  loadLocales,
-  saveAutoStop,
-  saveFeeds,
-  saveLocales,
-} from './state.js';
 import { pluginBotOverride } from './gameap.js';
 import { log } from './logger.js';
 
@@ -40,46 +28,41 @@ function clone(value) {
   return JSON.parse(JSON.stringify(value ?? {}));
 }
 
-function currentFor(kind) {
-  if (kind === 'feeds') return currentFeeds() ?? loadFeeds();
-  if (kind === 'autostop') return currentAutoStop() ?? loadAutoStop();
-  if (kind === 'locales') return currentLocales() ?? loadLocales();
-  throw new Error(`unknown override kind ${kind}`);
-}
+const KINDS = {
+  feeds: { current: currentFeeds, apply: setOverrides },
+  locales: { current: currentLocales, apply: setLocaleOverrides },
+};
 
-function saveFor(kind, value) {
-  if (kind === 'feeds') return saveFeeds(value);
-  if (kind === 'autostop') return saveAutoStop(value);
-  return saveLocales(value);
-}
-
-function applyFor(kind, value) {
-  if (kind === 'feeds') return setOverrides(value);
-  if (kind === 'autostop') return setAutoStopOverrides(value);
-  return setLocaleOverrides(value);
+function kindOf(kind) {
+  const entry = KINDS[kind];
+  if (!entry) throw new Error(`unknown override kind ${kind}`);
+  return entry;
 }
 
 // Sets (or, with value === null, clears) one runtime override. Returns the new
 // override map for that kind.
 export async function writeOverride(kind, key, value) {
-  const next = clone(currentFor(kind));
+  const entry = kindOf(kind);
+  const next = clone(entry.current());
   if (value === null || value === undefined) delete next[key];
   else next[key] = value;
 
-  if (configSource() === 'plugin') {
-    try {
-      const token = BRIDGE_TOKEN();
-      if (!token) throw new Error('BOT_CONFIG_TOKEN is not configured');
-      await writer({ kind, key, value: value ?? null }, token);
-    } catch (err) {
-      log.warn(
-        `override ${kind}/${key} was not persisted to the panel (${err.status ?? 'net'} ${err.message}); ` +
-          'applied locally only',
-      );
-    }
-  }
+  // Apply locally first: the command must answer with the new value even if
+  // the panel is briefly unreachable.
+  entry.apply(next);
 
-  saveFor(kind, next);
-  applyFor(kind, next);
+  const token = BRIDGE_TOKEN();
+  if (!token) {
+    log.warn(`override ${kind}/${key} applied locally only: BOT_CONFIG_TOKEN is not configured`);
+    return next;
+  }
+  try {
+    await writer({ kind, key, value: value ?? null }, token);
+  } catch (err) {
+    log.warn(
+      `override ${kind}/${key} was not persisted to the panel (${err.status ?? 'net'} ${err.message}); ` +
+        'applied locally only',
+    );
+  }
   return next;
 }
