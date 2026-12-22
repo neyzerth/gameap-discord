@@ -1,7 +1,7 @@
 // Runtime overrides written from Discord commands (/feed, /autostop, /language).
 //
 // The panel plugin is the source of truth: when the bot runs from it, the
-// override is persisted through POST /api/plugins/discordbot/bot/overrides with
+// override is persisted through POST /api/plugins/discordconfig/bot/overrides with
 // the bridge token. The local data/*.json files stay as the fallback (files
 // mode, or when the panel is unreachable at the moment of the write), so the
 // command keeps working and the bot self-heals to the panel state on the next

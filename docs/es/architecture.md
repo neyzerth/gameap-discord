@@ -21,7 +21,7 @@ flowchart TB
     I18N["src/i18n<br/>catálogos + t()"]
   end
 
-  PANEL["panel GameAP :8025<br/>+ plugin discordbot"]
+  PANEL["panel GameAP :8025<br/>+ plugin discordconfig"]
   DISC["Discord gateway + REST"]
   FILES["config/*.json (ro)<br/>data/*.json (rw)"]
 
@@ -59,7 +59,7 @@ Responsabilidades, en una línea cada una:
 | `src/permissions.js` | `isOperator(member, comando)`: el flag Administrator (salvo `adminBypass: false`), luego `commandRoles` del guild para ese comando, luego `operatorRoleIds`, luego todos |
 | `src/command-permissions.js` | **Puro**: la visibilidad del lado de Discord, los overrides que recibe un guild por comando con guard |
 | `src/config.js` | Resolución multi-guild: alias, servidores visibles, canal de feed, overrides de runtime; recibe las secciones que sirve el plugin del panel |
-| `src/config-source.js` | Sondea el plugin `discordbot` del panel, valida el bundle, lo aplica al cambiar la revisión (recarga en caliente) y cae a los archivos locales; `BOT_CONFIG_AUTO_SEED` sube los archivos locales a un plugin vacío |
+| `src/config-source.js` | Sondea el plugin `discordconfig` del panel, valida el bundle, lo aplica al cambiar la revisión (recarga en caliente) y cae a los archivos locales; `BOT_CONFIG_AUTO_SEED` sube los archivos locales a un plugin vacío |
 | `src/overrides.js` | Persiste los overrides de `/feed`, `/autostop` y `/language` mediante el plugin del panel (token puente) con el archivo local de `data/` como espejo de respaldo |
 | `src/gameap.js` | Cliente HTTP del panel (timeout 15 s, error con `status`) |
 | `src/watcher.js` | Ciclo de polling de jugadores, decisión de anunciar o callar, y reloj de inactividad (auto-apagado) |

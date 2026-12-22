@@ -1,4 +1,4 @@
-// Config source: the panel plugin `discordbot` is the source of truth, the local
+// Config source: the panel plugin `discordconfig` is the source of truth, the local
 // files are the bootstrap/fallback. No network here: the panel fetch and seed
 // are injected.
 import './test-config.js';

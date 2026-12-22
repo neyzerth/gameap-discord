@@ -21,7 +21,7 @@ flowchart TB
     I18N["src/i18n<br/>catalogs + t()"]
   end
 
-  PANEL["GameAP panel :8025<br/>+ discordbot plugin"]
+  PANEL["GameAP panel :8025<br/>+ discordconfig plugin"]
   DISC["Discord gateway + REST"]
   FILES["config/*.json (ro)<br/>data/*.json (rw)"]
 
@@ -59,7 +59,7 @@ Responsibilities, one line each:
 | `src/permissions.js` | `isOperator(member, command)`: the Administrator flag (unless `adminBypass: false`), then the guild's `commandRoles` for that command, then `operatorRoleIds`, then everyone |
 | `src/command-permissions.js` | **Pure** Discord-side visibility: the permission overwrites a guild gets for a gated command |
 | `src/config.js` | Multi-guild resolution: aliases, visible game servers, feed channel, runtime overrides; receives the sections served by the panel plugin |
-| `src/config-source.js` | Polls the panel plugin `discordbot`, validates the bundle, applies it on revision change (hot reload) and falls back to the local files; `BOT_CONFIG_AUTO_SEED` uploads the local files to an empty plugin |
+| `src/config-source.js` | Polls the panel plugin `discordconfig`, validates the bundle, applies it on revision change (hot reload) and falls back to the local files; `BOT_CONFIG_AUTO_SEED` uploads the local files to an empty plugin |
 | `src/overrides.js` | Persists the runtime overrides written by `/feed`, `/autostop` and `/language` through the panel plugin (bridge token) with the local `data/` file as the fallback mirror |
 | `src/gameap.js` | HTTP panel client (15 s timeout, errors carry `status`) |
 | `src/watcher.js` | Player polling loop, announce-or-stay-quiet decision, and the inactivity clock (auto-stop) |

@@ -29,29 +29,29 @@ cp config/guilds.example.json  config/guilds.json    # y editar alias/label/ids 
 
 ## Fuente de configuración: el plugin del panel
 
-El plugin de GameAP **Discord Bot Config** (`discordbot`) es la **fuente de verdad**: las secciones
+El plugin de GameAP **Discord Bot Config** (`discordconfig`) es la **fuente de verdad**: las secciones
 `servers`, `guilds`, `commands`, `power` y `event` más los overrides de ejecución viven en el
 `gameap-storage` del plugin y se editan desde su página en el panel (**Admin → Bot de Discord**, y
 una pestaña **Discord** en cada página de servidor). Los archivos de `config/` y `data/` siguen
 siendo el **arranque y el respaldo** mientras el plugin no esté instalado, sin sembrar o inaccesible.
 
-El bot consulta `GET /api/plugins/discordbot/config` con su PAT cada `CONFIG_POLL_MS` (30 s) y
+El bot consulta `GET /api/plugins/discordconfig/config` con su PAT cada `CONFIG_POLL_MS` (30 s) y
 aplica una revisión nueva **sin reiniciar**: `servers`, `guilds` y los overrides los lee en vivo el
 siguiente ciclo del watcher, un cambio en `commands` re-registra los comandos por guild en Discord,
 y `power`/`event` reinician sus bucles. Los overrides de ejecución (`/feed`, `/autostop`,
-`/language`) se persisten con `POST /api/plugins/discordbot/bot/overrides` usando el token puente de
+`/language`) se persisten con `POST /api/plugins/discordconfig/bot/overrides` usando el token puente de
 la pestaña **Acceso del bot** del plugin (`BOT_CONFIG_TOKEN`); el archivo local de `data/*.json` se
 escribe también como espejo de respaldo.
 
 El log de arranque dice qué fuente manda: `config source: panel plugin (revision N)` o
 `config source: local files`. Para sembrar un plugin vacío: arranca el bot una vez con
 `BOT_CONFIG_TOKEN` y `BOT_CONFIG_AUTO_SEED=true`; en el primer sondeo ve `seeded: false` y sube los
-`config/*.json` locales y los overrides con `POST /api/plugins/discordbot/bot/import`. De ahí en
+`config/*.json` locales y los overrides con `POST /api/plugins/discordconfig/bot/import`. De ahí en
 adelante manda el plugin (la siembra solo ocurre mientras no tiene nada guardado).
 
 ```mermaid
 flowchart LR
-  PAGE["Página del panel<br/>Admin → Bot de Discord"] --> PLG["plugin discordbot<br/>gameap-storage: bundle"]
+  PAGE["Página del panel<br/>Admin → Bot de Discord"] --> PLG["plugin discordconfig<br/>gameap-storage: bundle"]
   BOT["gameap-bot"] -- "GET /config (PAT)<br/>cada CONFIG_POLL_MS" --> PLG
   BOT -- "POST /bot/overrides<br/>X-Bot-Token" --> PLG
   FILES["config/*.json + data/*.json"] -. "respaldo / siembra" .-> BOT
