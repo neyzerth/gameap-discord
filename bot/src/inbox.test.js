@@ -37,6 +37,26 @@ function fakeClient({ channels = {} } = {}) {
 }
 
 const textChannel = { guildId: '111', isTextBased: () => true };
+const nowSec = () => Math.floor(Date.now() / 1000);
+
+test('expiry is compared in unix seconds (contract), not milliseconds', async () => {
+  resetState();
+  const client = fakeClient({ channels: { 222: textChannel } });
+  const acks = [];
+  __setInboxDeps({
+    inbox: async () => ({
+      nextId: 1,
+      items: [{ id: 1, kind: 'send_message', payload: { channelId: '222', text: 'hola' }, expiresAt: nowSec() + 600 }],
+    }),
+    ack: async (payload) => {
+      acks.push(payload);
+      return { ok: true };
+    },
+  });
+  await drainInbox(client, {});
+  assert.equal(client.sent.length, 1, 'a fresh action (seconds) must be executed, not expired');
+  assert.equal(acks[0].ok, true);
+});
 
 test('sendPanelMessage builds an embed and sends it to the channel', async () => {
   const client = fakeClient({ channels: { 222: textChannel } });
@@ -91,8 +111,8 @@ test('drainInbox executes, acknowledges and advances lastInboxId', async () => {
       return {
         nextId: 3,
         items: [
-          { id: 1, kind: 'send_message', payload: { channelId: '222', text: 'hola' }, expiresAt: Date.now() + 60_000 },
-          { id: 2, kind: 'sync_now', expiresAt: Date.now() + 60_000 },
+          { id: 1, kind: 'send_message', payload: { channelId: '222', text: 'hola' }, expiresAt: nowSec() + 600 },
+          { id: 2, kind: 'sync_now', expiresAt: nowSec() + 600 },
         ],
       };
     },
@@ -127,8 +147,8 @@ test('expired and failing actions are acknowledged as failed and never block the
     inbox: async () => ({
       nextId: 3,
       items: [
-        { id: 1, kind: 'send_message', payload: { channelId: '222', text: 'viejo' }, expiresAt: Date.now() - 1000 },
-        { id: 2, kind: 'explode', expiresAt: Date.now() + 60_000 },
+        { id: 1, kind: 'send_message', payload: { channelId: '222', text: 'viejo' }, expiresAt: nowSec() - 10 },
+        { id: 2, kind: 'explode', expiresAt: nowSec() + 600 },
       ],
     }),
     ack: async (payload) => {

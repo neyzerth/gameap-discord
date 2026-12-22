@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1 — 2026-12-22
+
+- Fix: the panel → bot action inbox compared `expiresAt` (Unix seconds, as defined in
+  `contract/inbox.example.json`) against `Date.now()` (milliseconds), so every queued action — test
+  message, `sync_now`, re-register commands — was acknowledged as `expired` almost immediately.
+  Expiry is now compared in Unix seconds; regression test added (`inbox.test.js`).
+
 ## 1.0.0 — 2026-12-22
 
 First release of the unified repository: the GameAP panel plugin (`discordconfig`) and the
