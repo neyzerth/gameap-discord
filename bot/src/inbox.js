@@ -85,7 +85,9 @@ export async function drainInbox(client, handlers = {}) {
     if (id <= Number(state.lastInboxId ?? 0)) continue;
 
     const expiresAt = Number(action.expiresAt ?? NaN);
-    if (Number.isFinite(expiresAt) && expiresAt < Date.now()) {
+    // Contract timestamps (createdAt, expiresAt, ackedAt in contract/inbox.example.json)
+    // are Unix seconds, not milliseconds.
+    if (Number.isFinite(expiresAt) && expiresAt < Math.floor(Date.now() / 1000)) {
       await ack(token, { id, ok: false, error: 'expired' });
       advance(state, id);
       processed += 1;
