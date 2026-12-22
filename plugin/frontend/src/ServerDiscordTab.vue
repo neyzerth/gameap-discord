@@ -30,14 +30,6 @@
               :aria-label="t('log_path')"
             />
           </label>
-          <label class="dbc-field dbc-narrow">
-            <span>{{ t('autostop_hours') }}</span>
-            <input v-model.number="form.hours" type="number" min="0" max="168" class="dbc-input" :aria-label="t('autostop_hours')" />
-          </label>
-          <label class="dbc-field dbc-narrow">
-            <span>{{ t('autostop_warn') }}</span>
-            <input v-model.number="form.warnMinutes" type="number" min="0" max="120" class="dbc-input" :aria-label="t('autostop_warn')" />
-          </label>
           <label class="dbc-switch">
             <GSwitch v-model:value="form.announce" size="small" />
             <span>{{ t('announce') }}</span>
@@ -47,7 +39,6 @@
             <span>{{ t('plugin_notices') }}</span>
           </label>
         </div>
-        <p class="dbc-hint" style="margin-top: 8px">{{ t('autostop_hint') }}</p>
         <div class="dbc-actions" style="margin-top: 12px">
           <GButton color="green" size="small" @click="save">{{ t('save') }}</GButton>
           <GButton color="red" size="small" @click="removeEntry">{{ t('remove') }}</GButton>
@@ -92,8 +83,6 @@ const form = reactive({
   announce: false,
   pluginNotices: false,
   logPath: '',
-  hours: 0,
-  warnMinutes: 15,
 })
 
 function flash(kind, text) {
@@ -108,8 +97,6 @@ function applyEntry(entry) {
   form.announce = entry?.announce === true
   form.pluginNotices = entry?.pluginNotices === true
   form.logPath = entry?.logPath ?? ''
-  form.hours = entry?.autoStop?.hours ?? 0
-  form.warnMinutes = entry?.autoStop?.warnMinutes ?? 15
 }
 
 async function load() {
@@ -147,17 +134,6 @@ function buildEntry(original = {}) {
   else delete entry.announce
   if (form.pluginNotices) entry.pluginNotices = true
   else delete entry.pluginNotices
-  const hours = Number(form.hours ?? 0)
-  const warnMinutes = Number(form.warnMinutes ?? 15)
-  if (Number.isFinite(hours) && hours > 0) {
-    entry.autoStop = {
-      ...(entry.autoStop ?? {}),
-      hours,
-      warnMinutes: Number.isFinite(warnMinutes) ? warnMinutes : 15,
-    }
-  } else {
-    delete entry.autoStop
-  }
   return entry
 }
 

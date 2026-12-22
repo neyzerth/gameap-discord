@@ -9,7 +9,7 @@ export const discordBotConfigPlugin = {
     name: 'Discord Bot Config',
     version: __APP_VERSION__,
     apiVersion: '1.0',
-    description: 'Source of truth for the GameAP Discord bot configuration: servers, guilds, custom commands, power/event features and the bot runtime overrides. The bot polls this configuration with its PAT.',
+    description: 'Source of truth for the GameAP Discord bot configuration: servers, guilds, custom commands, event features and the bot runtime overrides. The bot polls this configuration with its PAT.',
     author: 'neyzerth',
 
     translations: {

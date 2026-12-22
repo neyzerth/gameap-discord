@@ -8,8 +8,7 @@ import (
 
 const sampleServers = `{
   "9": {"alias": "cuervitos", "label": "Cuervitos MC", "emoji": "🐦", "announce": true,
-        "logPath": "/gameap/cuervitos-mc/logs/latest.log",
-        "autoStop": {"hours": 2, "warnMinutes": 15}},
+        "logPath": "/gameap/cuervitos-mc/logs/latest.log"},
   "11": {"alias": "sotf", "label": "Sons of the Forest", "announce": true, "pluginNotices": true,
          "extraKeyFromTheFuture": {"keep": true}}
 }`
@@ -38,19 +37,13 @@ const sampleCommands = `{"guilds": {"1555348847084052630": {"whitelistgate": {
   }
 }}}}`
 
-const samplePower = `{"enabled": true,
-  "nut": {"host": "127.0.0.1", "port": 3493, "ups": "cyberpower", "timeoutMs": 3000},
-  "pollMs": 10000, "servers": ["9"], "channels": {"1555348847084052630": "1555355532066562148"},
-  "notifyEveryoneOnLowBattery": true, "stopServersOnLowBattery": true,
-  "stopDelayMs": 5000, "imminentOnBatteryMs": 120000}`
-
 const sampleEvent = `{"enabled": true, "graceHours": 12, "events": [
   {"at": "2026-12-31T20:00:00-08:00", "channels": ["1554590063541620897"], "content": "Feliz año"}]}`
 
 func TestValidSectionsPass(t *testing.T) {
 	valid := map[string]string{
 		SectionServers: sampleServers, SectionGuilds: sampleGuilds,
-		SectionCommands: sampleCommands, SectionPower: samplePower, SectionEvent: sampleEvent,
+		SectionCommands: sampleCommands, SectionEvent: sampleEvent,
 	}
 	for name, raw := range valid {
 		if err := ValidateSection(name, json.RawMessage(raw)); err != nil {
@@ -60,7 +53,7 @@ func TestValidSectionsPass(t *testing.T) {
 }
 
 func TestEmptyObjectSectionsPass(t *testing.T) {
-	for _, name := range []string{SectionServers, SectionGuilds, SectionCommands, SectionPower, SectionEvent} {
+	for _, name := range []string{SectionServers, SectionGuilds, SectionCommands, SectionEvent} {
 		if err := ValidateSection(name, json.RawMessage(`{}`)); err != nil {
 			t.Errorf("%s: empty object should be allowed: %v", name, err)
 		}
@@ -82,9 +75,6 @@ func TestServersValidation(t *testing.T) {
 		"duplicate alias":     `{"9": {"alias": "same"}, "10": {"alias": "same"}}`,
 		"announce not bool":   `{"9": {"announce": "yes"}}`,
 		"empty logPath":       `{"9": {"logPath": "  "}}`,
-		"autoStop hours":      `{"9": {"autoStop": {"hours": 0}}}`,
-		"autoStop too long":   `{"9": {"autoStop": {"hours": 999}}}`,
-		"warn out of range":   `{"9": {"autoStop": {"warnMinutes": 500}}}`,
 		"entry not an object": `{"9": "nope"}`,
 	}
 	for name, raw := range cases {
@@ -144,25 +134,96 @@ func TestCommandsValidation(t *testing.T) {
 	}
 }
 
-func TestPowerValidation(t *testing.T) {
-	cases := map[string]string{
-		"enabled not bool":  `{"enabled": "yes"}`,
-		"port out of range": `{"nut": {"port": 70000}}`,
-		"empty ups":         `{"enabled": true, "nut": {"ups": " "}}`,
-		"poll too small":    `{"pollMs": 10}`,
-		"servers numbers":   `{"servers": [9]}`,
-		"channel bad":       `{"channels": {"1": "abc"}}`,
-		"delay too large":   `{"stopDelayMs": 999999}`,
+func TestRemovedLegacySectionsRejected(t *testing.T) {
+	if err := ValidateSection("power", json.RawMessage(`{}`)); err == nil {
+		t.Fatal("the power section must be rejected since 1.0")
 	}
-	for name, raw := range cases {
-		if err := ValidateSection(SectionPower, json.RawMessage(raw)); err == nil {
-			t.Errorf("%s: expected an error", name)
-		}
+	b := NewBundle()
+	if err := b.ApplySection("power", json.RawMessage(`{"enabled":true}`)); err == nil {
+		t.Fatal("applying the power section must fail")
 	}
-	// Disabled power watch: an empty UPS name is fine (the page sends a draft
-	// with enabled=false and no UPS while the operator fills the form).
-	if err := ValidateSection(SectionPower, json.RawMessage(`{"enabled": false, "nut": {"host": "127.0.0.1", "ups": ""}}`)); err != nil {
-		t.Errorf("disabled power draft should be accepted: %v", err)
+	if err := b.ApplyOverride("autostop", "9", json.RawMessage(`{"hours":2}`)); err == nil {
+		t.Fatal("the autostop override kind must be rejected since 1.0")
+	}
+	if b.Revision != 0 {
+		t.Fatalf("rejected legacy writes must not bump the revision, got %d", b.Revision)
+	}
+}
+
+func TestMigrateLegacyStripsRemovedFeatures(t *testing.T) {
+	const legacy = `{
+  "revision": 5,
+  "seeded": true,
+  "sections": {
+    "servers": {
+      "9": {"alias": "cuervitos", "announce": true, "autoStop": {"hours": 2, "warnMinutes": 15}},
+      "11": {"alias": "sotf"}
+    },
+    "guilds": {"defaults": {}, "guilds": {}},
+    "commands": {},
+    "power": {"enabled": true, "nut": {"ups": "cyberpower"}},
+    "event": {}
+  },
+  "overrides": {
+    "feeds": {"111:9": {"on": true}},
+    "autostop": {"9": {"hours": 2, "warnMinutes": 15}},
+    "locales": {"111": "es-MX"}
+  }
+}`
+	var b Bundle
+	if err := json.Unmarshal([]byte(legacy), &b); err != nil {
+		t.Fatal(err)
+	}
+	if !b.MigrateLegacy() {
+		t.Fatal("legacy features should be reported as migrated")
+	}
+	if b.Revision != 6 {
+		t.Fatalf("migration must bump the revision once, got %d", b.Revision)
+	}
+	if _, ok := b.Sections["power"]; ok {
+		t.Fatal("sections.power must be removed")
+	}
+	if _, ok := b.Overrides["autostop"]; ok {
+		t.Fatal("overrides.autostop must be removed")
+	}
+	if strings.Contains(string(b.Sections[SectionServers]), "autoStop") {
+		t.Fatalf("servers must lose the autoStop key: %s", b.Sections[SectionServers])
+	}
+	var servers map[string]map[string]any
+	if err := json.Unmarshal(b.Sections[SectionServers], &servers); err != nil {
+		t.Fatal(err)
+	}
+	if servers["9"]["alias"] != "cuervitos" || servers["9"]["announce"] != true {
+		t.Fatalf("other server fields must survive: %v", servers["9"])
+	}
+	if servers["11"]["alias"] != "sotf" {
+		t.Fatalf("untouched server entries must survive: %v", servers["11"])
+	}
+	if string(compactJSON(b.Overrides[OverrideFeeds]["111:9"])) != `{"on":true}` {
+		t.Fatalf("feeds override must survive, got %s", b.Overrides[OverrideFeeds]["111:9"])
+	}
+	if string(b.Overrides[OverrideLocales]["111"]) != `"es-MX"` {
+		t.Fatalf("locales override must survive, got %s", b.Overrides[OverrideLocales]["111"])
+	}
+	if b.SchemaVersion != SchemaVersion {
+		t.Fatalf("schemaVersion must be normalized to %d, got %d", SchemaVersion, b.SchemaVersion)
+	}
+	// Idempotent: a second pass changes nothing and does not bump the revision.
+	if b.MigrateLegacy() {
+		t.Fatal("second migration pass must be a no-op")
+	}
+	if b.Revision != 6 {
+		t.Fatalf("second pass must not bump the revision, got %d", b.Revision)
+	}
+}
+
+func TestSchemaVersionInNewBundle(t *testing.T) {
+	b := NewBundle()
+	if b.SchemaVersion != SchemaVersion {
+		t.Fatalf("new bundle schemaVersion = %d, want %d", b.SchemaVersion, SchemaVersion)
+	}
+	if MinBotVersion == "" {
+		t.Fatal("MinBotVersion must be set")
 	}
 }
 
@@ -253,8 +314,8 @@ func TestOverrides(t *testing.T) {
 	}{
 		{OverrideFeeds, "1:9", `{"on":true,"channelId":"155"}`},
 		{OverrideFeeds, "1:11", `false`},
-		{OverrideAutostop, "9", `{"hours":2,"warnMinutes":15}`},
 		{OverrideLocales, "1", `"es-MX"`},
+		{OverrideLocales, "2", `"en"`},
 	}
 	for i, step := range steps {
 		if err := b.ApplyOverride(step.kind, step.key, json.RawMessage(step.value)); err != nil {
@@ -268,16 +329,16 @@ func TestOverrides(t *testing.T) {
 		t.Fatalf("unexpected feeds override: %s", b.Overrides[OverrideFeeds]["1:11"])
 	}
 	// null deletes and bumps; deleting a missing key does nothing.
-	if err := b.ApplyOverride(OverrideAutostop, "9", json.RawMessage(`null`)); err != nil {
+	if err := b.ApplyOverride(OverrideLocales, "2", json.RawMessage(`null`)); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := b.Overrides[OverrideAutostop]["9"]; ok {
+	if _, ok := b.Overrides[OverrideLocales]["2"]; ok {
 		t.Fatal("override should have been deleted")
 	}
 	if b.Revision != 5 {
 		t.Fatalf("delete should bump the revision, got %d", b.Revision)
 	}
-	if err := b.ApplyOverride(OverrideAutostop, "9", json.RawMessage(`null`)); err != nil {
+	if err := b.ApplyOverride(OverrideLocales, "2", json.RawMessage(`null`)); err != nil {
 		t.Fatal(err)
 	}
 	if b.Revision != 5 {
@@ -291,9 +352,7 @@ func TestOverridesValidation(t *testing.T) {
 		{OverrideFeeds, "9", `true`},
 		{OverrideFeeds, "1:9", `{"on":"yes"}`},
 		{OverrideFeeds, "1:9", `{"channelId":123}`},
-		{OverrideAutostop, "9", `{"hours":0}`},
-		{OverrideAutostop, "9", `{"hours":999}`},
-		{OverrideAutostop, "x", `{"hours":2}`},
+		{OverrideLocales, "x", `"es-MX"`},
 		{OverrideLocales, "1", `"es_MX!"`},
 		{OverrideLocales, "1", `5`},
 		{"other", "1", `true`},
@@ -315,7 +374,6 @@ func TestSeed(t *testing.T) {
 	sections := map[string]json.RawMessage{
 		SectionServers: json.RawMessage(sampleServers),
 		SectionGuilds:  json.RawMessage(sampleGuilds),
-		SectionPower:   json.RawMessage(samplePower),
 	}
 	overrides := map[string]map[string]json.RawMessage{
 		OverrideLocales: {"1": json.RawMessage(`"es-MX"`)},
@@ -341,10 +399,10 @@ func TestSeedRejectsBadOverride(t *testing.T) {
 	b := NewBundle()
 	err := b.Seed(
 		map[string]json.RawMessage{SectionServers: json.RawMessage(`{}`), SectionGuilds: json.RawMessage(`{}`)},
-		map[string]map[string]json.RawMessage{OverrideAutostop: {"9": json.RawMessage(`{"hours":-1}`)}},
+		map[string]map[string]json.RawMessage{OverrideLocales: {"x": json.RawMessage(`"es-MX"`)}},
 	)
 	if err == nil {
-		t.Fatal("expected an error for a negative hours override")
+		t.Fatal("expected an error for a non-numeric locale override key")
 	}
 	if b.Seeded {
 		t.Fatal("a rejected seed must leave the bundle unseeded")
@@ -361,5 +419,8 @@ func TestNormalizeFillsMaps(t *testing.T) {
 		if string(b.Sections[name]) != `{}` {
 			t.Errorf("section %s = %s, want {}", name, b.Sections[name])
 		}
+	}
+	if b.SchemaVersion != SchemaVersion {
+		t.Errorf("normalize must set schemaVersion=%d, got %d", SchemaVersion, b.SchemaVersion)
 	}
 }

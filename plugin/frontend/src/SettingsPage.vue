@@ -57,28 +57,6 @@
                 :aria-label="t('log_path')"
               />
             </label>
-            <label class="dbc-field dbc-narrow">
-              <span>{{ t('autostop_hours') }}</span>
-              <input
-                v-model.number="entry.draft.hours"
-                type="number"
-                min="0"
-                max="168"
-                class="dbc-input"
-                :aria-label="t('autostop_hours')"
-              />
-            </label>
-            <label class="dbc-field dbc-narrow">
-              <span>{{ t('autostop_warn') }}</span>
-              <input
-                v-model.number="entry.draft.warnMinutes"
-                type="number"
-                min="0"
-                max="120"
-                class="dbc-input"
-                :aria-label="t('autostop_warn')"
-              />
-            </label>
             <label class="dbc-switch">
               <GSwitch v-model:value="entry.draft.announce" size="small" />
               <span>{{ t('announce') }}</span>
@@ -88,7 +66,6 @@
               <span>{{ t('plugin_notices') }}</span>
             </label>
           </div>
-          <p class="dbc-hint" style="margin-top: 8px">{{ t('autostop_hint') }}</p>
           <div class="dbc-actions" style="margin-top: 10px">
             <GButton color="red" size="small" @click="removeServer(entry.id)">{{ t('remove') }}</GButton>
           </div>
@@ -154,113 +131,6 @@
           <GButton color="white" size="small" :disabled="!newGuildId" @click="addGuild">{{ t('add_guild') }}</GButton>
           <GButton color="green" size="small" @click="saveGuilds">{{ t('save') }}</GButton>
         </div>
-      </section>
-
-      <!-- Power -->
-      <section v-if="tab === 'power'" class="dbc-section">
-        <p class="dbc-hint">{{ t('power_hint') }}</p>
-        <GCard :title="t('tab_power')">
-          <div class="dbc-row">
-            <label class="dbc-switch">
-              <GSwitch v-model:value="powerDraft.enabled" size="small" />
-              <span>{{ t('enabled') }}</span>
-            </label>
-            <label class="dbc-switch">
-              <GSwitch v-model:value="powerDraft.dryRun" size="small" />
-              <span>{{ t('dry_run') }}</span>
-            </label>
-            <label class="dbc-field">
-              <span>{{ t('ups_host') }}</span>
-              <GInput v-model:value="powerDraft.nutHost" size="small" :aria-label="t('ups_host')" />
-            </label>
-            <label class="dbc-field dbc-narrow">
-              <span>{{ t('ups_port') }}</span>
-              <input v-model.number="powerDraft.nutPort" type="number" min="1" max="65535" class="dbc-input" :aria-label="t('ups_port')" />
-            </label>
-            <label class="dbc-field">
-              <span>{{ t('ups_name') }}</span>
-              <GInput v-model:value="powerDraft.nutUps" size="small" :aria-label="t('ups_name')" />
-            </label>
-            <label class="dbc-field dbc-narrow">
-              <span>{{ t('ups_timeout') }}</span>
-              <input v-model.number="powerDraft.nutTimeoutMs" type="number" min="500" max="15000" class="dbc-input" :aria-label="t('ups_timeout')" />
-            </label>
-            <label class="dbc-field dbc-narrow">
-              <span>{{ t('poll_ms') }}</span>
-              <input v-model.number="powerDraft.pollMs" type="number" min="2000" max="60000" class="dbc-input" :aria-label="t('poll_ms')" />
-            </label>
-            <label class="dbc-field dbc-narrow">
-              <span>{{ t('stop_delay') }}</span>
-              <input v-model.number="powerDraft.stopDelayMs" type="number" min="0" max="30000" class="dbc-input" :aria-label="t('stop_delay')" />
-            </label>
-            <label class="dbc-field dbc-narrow">
-              <span>{{ t('imminent_ms') }}</span>
-              <input v-model.number="powerDraft.imminentOnBatteryMs" type="number" min="0" max="3600000" class="dbc-input" :aria-label="t('imminent_ms')" />
-            </label>
-            <label class="dbc-switch">
-              <GSwitch v-model:value="powerDraft.notifyEveryoneOnLowBattery" size="small" />
-              <span>{{ t('notify_everyone') }}</span>
-            </label>
-            <label class="dbc-switch">
-              <GSwitch v-model:value="powerDraft.stopServersOnLowBattery" size="small" />
-              <span>{{ t('stop_on_low') }}</span>
-            </label>
-            <label class="dbc-field">
-              <span>{{ t('low_battery_mention') }}</span>
-              <GInput v-model:value="powerDraft.lowBatteryMention" size="small" :aria-label="t('low_battery_mention')" />
-            </label>
-          </div>
-
-          <div class="dbc-field dbc-block">
-            <span>{{ t('power_servers') }}</span>
-            <div class="dbc-switches">
-              <label v-for="s in powerServerChoices" :key="s.value" class="dbc-switch">
-                <GSwitch
-                  :value="powerDraft.servers.includes(s.value)"
-                  size="small"
-                  @update:value="(on) => togglePowerServer(s.value, on)"
-                />
-                <span>{{ s.label }}</span>
-              </label>
-            </div>
-          </div>
-
-          <div class="dbc-field dbc-block">
-            <span>{{ t('channels') }}</span>
-            <div v-for="(row, index) in powerDraft.channelRows" :key="index" class="dbc-line">
-              <select v-model="row.guildId" class="dbc-input" :aria-label="t('guild')">
-                <option value="">{{ t('guild') }}</option>
-                <option v-for="g in powerGuildChoices(row.guildId)" :key="g.value" :value="g.value">{{ g.label }}</option>
-              </select>
-              <select
-                v-if="channelChoicesFor(row.guildId, row.channelId).length"
-                v-model="row.channelId"
-                class="dbc-input"
-                :aria-label="t('channel')"
-              >
-                <option value="">{{ t('channel') }}</option>
-                <option v-for="c in channelChoicesFor(row.guildId, row.channelId)" :key="c.value" :value="c.value">
-                  {{ c.label }}
-                </option>
-              </select>
-              <GInput
-                v-else
-                v-model:value="row.channelId"
-                size="small"
-                :placeholder="t('no_meta_channels')"
-                :aria-label="t('channel')"
-              />
-              <GButton color="red" size="small" @click="powerDraft.channelRows.splice(index, 1)">{{ t('remove') }}</GButton>
-            </div>
-            <div class="dbc-actions">
-              <GButton color="white" size="small" @click="addChannelRow">{{ t('add_channel') }}</GButton>
-            </div>
-          </div>
-
-          <div class="dbc-actions" style="margin-top: 12px">
-            <GButton color="green" size="small" @click="savePower">{{ t('save') }}</GButton>
-          </div>
-        </GCard>
       </section>
 
       <!-- Events -->
@@ -340,14 +210,13 @@ import GuildFields from './GuildFields.vue'
 import {
   getBridge, getConfig, getPanelServers, putOverride, putSection, rotateBridge,
 } from './api.js'
-import { t, fmt } from './i18n.js'
+import { t } from './i18n.js'
 import {
   allChannelOptions, buildGuildsSection, channelName, guildDraftOf, guildLabel, newGuildDraft,
-  powerChannelsMap, powerChannelsRows,
 } from './models.js'
 
-const tabs = ['servers', 'guilds', 'power', 'events', 'commands', 'overrides', 'bridge']
-const BUILTIN_COMMANDS = ['servers', 'status', 'start', 'stop', 'restart', 'players', 'rcon', 'feed', 'autostop', 'language', 'help']
+const tabs = ['servers', 'guilds', 'events', 'commands', 'overrides', 'bridge']
+const BUILTIN_COMMANDS = ['servers', 'status', 'start', 'stop', 'restart', 'players', 'rcon', 'feed', 'language', 'help']
 
 const tab = ref('servers')
 const loading = ref(true)
@@ -361,10 +230,9 @@ const sections = ref({
   servers: {},
   guilds: { defaults: {}, guilds: {} },
   commands: { guilds: {} },
-  power: {},
   event: {},
 })
-const overrides = ref({ feeds: {}, autostop: {}, locales: {} })
+const overrides = ref({ feeds: {}, locales: {} })
 const discord = ref({ guilds: {} })
 const panelServers = ref([])
 
@@ -372,28 +240,8 @@ const serversDraft = ref({})
 const addServerId = ref('')
 const guildsDraft = ref({ defaults: newGuildDraft(), guilds: {} })
 const newGuildId = ref('')
-const powerDraft = ref(emptyPowerDraft())
 const bridge = reactive({ token: '' })
 const bridgeCard = ref(null)
-
-function emptyPowerDraft() {
-  return {
-    enabled: false,
-    dryRun: false,
-    nutHost: '127.0.0.1',
-    nutPort: 3493,
-    nutUps: '',
-    nutTimeoutMs: 3000,
-    pollMs: 10000,
-    servers: [],
-    channelRows: [],
-    notifyEveryoneOnLowBattery: true,
-    lowBatteryMention: '@everyone',
-    stopServersOnLowBattery: true,
-    stopDelayMs: 5000,
-    imminentOnBatteryMs: 0,
-  }
-}
 
 // --- labels -----------------------------------------------------------------------
 
@@ -476,31 +324,6 @@ const commandGuildOptions = computed(() =>
   knownGuildIds.value.map((id) => ({ value: id, label: guildDisplay(id) })),
 )
 
-const powerServerChoices = computed(() => {
-  const ids = new Set([...Object.keys(serversDraft.value), ...powerDraft.value.servers])
-  return [...ids].filter(Boolean).map((id) => ({ value: String(id), label: `${serverDraftLabel(id)} (#${id})` }))
-})
-
-function powerGuildChoices(current) {
-  const ids = new Set([...knownGuildIds.value, ...powerDraft.value.channelRows.map((r) => r.guildId)])
-  const options = [...ids]
-    .filter(Boolean)
-    .map((id) => ({ value: String(id), label: guildDisplay(id) }))
-  if (current && !options.some((o) => o.value === current)) {
-    options.push({ value: String(current), label: `Guild ${current}` })
-  }
-  return options
-}
-
-function channelChoicesFor(guildId, current) {
-  const meta = discord.value?.guilds?.[String(guildId)]
-  const options = (meta?.channels ?? []).map((c) => ({ value: String(c.id), label: `#${c.name}` }))
-  if (current && options.length && !options.some((o) => o.value === String(current))) {
-    options.unshift({ value: String(current), label: `#${current}` })
-  }
-  return options
-}
-
 const overrideRows = computed(() => {
   const rows = []
   const data = overrides.value ?? {}
@@ -516,17 +339,6 @@ const overrideRows = computed(() => {
       key,
       target: `${guildDisplay(guildId)} · ${serverDraftLabel(serverId)}`,
       value: text,
-    })
-  }
-  for (const [serverId, value] of Object.entries(data.autostop ?? {})) {
-    const hours = value?.hours ?? 0
-    const warn = value?.warnMinutes ?? 15
-    rows.push({
-      kind: 'autostop',
-      kindLabel: t('kind_autostop'),
-      key: serverId,
-      target: serverDraftLabel(serverId),
-      value: `${fmt('hours_short', { hours })} · ${fmt('warn_short', { minutes: warn })}`,
     })
   }
   for (const [guildId, tag] of Object.entries(data.locales ?? {})) {
@@ -551,8 +363,6 @@ function resetDrafts() {
       label: String(raw?.label ?? ''),
       emoji: String(raw?.emoji ?? ''),
       logPath: String(raw?.logPath ?? ''),
-      hours: raw?.autoStop?.hours ?? 0,
-      warnMinutes: raw?.autoStop?.warnMinutes ?? 15,
       announce: raw?.announce === true,
       pluginNotices: raw?.pluginNotices === true,
     }
@@ -565,25 +375,6 @@ function resetDrafts() {
     guilds[id] = guildDraftOf(raw)
   }
   guildsDraft.value = { defaults: guildDraftOf(root.defaults ?? {}), guilds }
-
-  const p = sections.value.power ?? {}
-  powerDraft.value = {
-    ...emptyPowerDraft(),
-    enabled: p.enabled === true,
-    dryRun: p.dryRun === true,
-    nutHost: String(p.nut?.host ?? '127.0.0.1'),
-    nutPort: p.nut?.port ?? 3493,
-    nutUps: String(p.nut?.ups ?? ''),
-    nutTimeoutMs: p.nut?.timeoutMs ?? 3000,
-    pollMs: p.pollMs ?? 10000,
-    servers: Array.isArray(p.servers) ? p.servers.map(String) : [],
-    channelRows: powerChannelsRows(p.channels),
-    notifyEveryoneOnLowBattery: p.notifyEveryoneOnLowBattery !== false,
-    lowBatteryMention: String(p.lowBatteryMention ?? '@everyone'),
-    stopServersOnLowBattery: p.stopServersOnLowBattery !== false,
-    stopDelayMs: p.stopDelayMs ?? 5000,
-    imminentOnBatteryMs: p.imminentOnBatteryMs ?? 0,
-  }
 }
 
 async function load() {
@@ -597,10 +388,9 @@ async function load() {
       servers: data.sections?.servers ?? {},
       guilds: data.sections?.guilds ?? { defaults: {}, guilds: {} },
       commands: data.sections?.commands ?? { guilds: {} },
-      power: data.sections?.power ?? {},
       event: data.sections?.event ?? {},
     }
-    overrides.value = data.overrides ?? { feeds: {}, autostop: {}, locales: {} }
+    overrides.value = data.overrides ?? { feeds: {}, locales: {} }
     discord.value = data.discord ?? { guilds: {} }
     resetDrafts()
   } catch (err) {
@@ -674,8 +464,6 @@ function addServer() {
     label: panel?.name ?? `#${id}`,
     emoji: '',
     logPath: '',
-    hours: 0,
-    warnMinutes: 15,
     announce: false,
     pluginNotices: false,
   }
@@ -700,17 +488,6 @@ function buildServersSection() {
     else delete entry.announce
     if (draft.pluginNotices) entry.pluginNotices = true
     else delete entry.pluginNotices
-    const hours = Number(draft.hours)
-    const warn = Number(draft.warnMinutes)
-    if (Number.isFinite(hours) && hours > 0) {
-      entry.autoStop = {
-        ...(entry.autoStop ?? {}),
-        hours,
-        warnMinutes: Number.isFinite(warn) ? warn : 15,
-      }
-    } else {
-      delete entry.autoStop
-    }
     out[id] = entry
   }
   return out
@@ -744,49 +521,6 @@ function saveGuilds() {
     sections.value.guilds ?? {},
   )
   return saveSection('guilds', value)
-}
-
-// --- power ----------------------------------------------------------------------------
-
-function togglePowerServer(value, on) {
-  const list = powerDraft.value.servers
-  const index = list.indexOf(value)
-  if (on && index === -1) list.push(value)
-  if (!on && index !== -1) list.splice(index, 1)
-}
-
-function addChannelRow() {
-  powerDraft.value.channelRows.push({ guildId: '', channelId: '' })
-}
-
-function buildPowerSection() {
-  const draft = powerDraft.value
-  const num = (value, fallback) => {
-    const n = Number(value)
-    return Number.isFinite(n) ? n : fallback
-  }
-  return {
-    enabled: Boolean(draft.enabled),
-    ...(draft.dryRun ? { dryRun: true } : {}),
-    nut: {
-      host: String(draft.nutHost ?? '').trim() || '127.0.0.1',
-      port: num(draft.nutPort, 3493),
-      ups: String(draft.nutUps ?? '').trim(),
-      timeoutMs: num(draft.nutTimeoutMs, 3000),
-    },
-    pollMs: num(draft.pollMs, 10000),
-    servers: [...draft.servers].map(String),
-    channels: powerChannelsMap(draft.channelRows),
-    notifyEveryoneOnLowBattery: Boolean(draft.notifyEveryoneOnLowBattery),
-    lowBatteryMention: String(draft.lowBatteryMention ?? '').trim() || '@everyone',
-    stopServersOnLowBattery: Boolean(draft.stopServersOnLowBattery),
-    stopDelayMs: num(draft.stopDelayMs, 5000),
-    imminentOnBatteryMs: num(draft.imminentOnBatteryMs, 0),
-  }
-}
-
-function savePower() {
-  return saveSection('power', buildPowerSection())
 }
 
 // --- overrides / bridge ----------------------------------------------------------------

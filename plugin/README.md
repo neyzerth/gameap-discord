@@ -1,9 +1,9 @@
 # Discord Bot Config — GameAP plugin
 
 Source of truth for the configuration of the **GameAP Discord bot**: the servers it knows, the
-Discord guilds it serves, its custom slash commands, the power/event features and the runtime
-overrides written by `/feed`, `/autostop` and `/language`. Everything is edited from the GameAP
-panel; the bot polls the plugin with its PAT and applies a new revision without restarting.
+Discord guilds it serves, its custom slash commands, the scheduled events and the runtime
+overrides written by `/feed` and `/language`. Everything is edited from the GameAP panel; the bot
+polls the plugin with its PAT and applies a new revision without restarting.
 
 The plugin never starts, stops or reads anything on a game server: it only uses `gameap-storage`,
 so it declares **no privileged permissions** (importing any other host module would drag its whole
@@ -14,9 +14,8 @@ interface in and pull in grants the plugin does not need — `gameap-servers` al
 
 - A GameAP panel with the plugin runtime (v4.5 or newer) and the plugin page slots
   (`server-tabs`, `admin-pages`).
-- The Discord bot (`gameap-bot`) with a version that understands the config bundle (the
-  `config-source.js` / `overrides.js` sync, `CONFIG_POLL_MS`, `BOT_CONFIG_TOKEN`,
-  `BOT_CONFIG_AUTO_SEED` environment variables).
+- The Discord bot (`bot/` in this repository) with a version that understands the config bundle
+  (`schemaVersion: 1`; `CONFIG_POLL_MS`, `BOT_CONFIG_TOKEN`).
 
 ## Build
 
@@ -51,20 +50,18 @@ The page uses the panel's own components (`GInput`, `GSwitch`, `GButton`, `GStat
 the panel. There are no raw JSON editors: every section is parsed into forms.
 
 - **Servers**: the game servers the bot knows — alias, label, emoji, player announcements, plugin
-  notices, log path and per-server auto-stop (`0 hours` = off; the hint next to it says so). Servers
-  are added from the panel's server list (id, name and game) instead of typing an id.
+  notices and log path. Servers are added from the panel's server list (id, name and game) instead
+  of typing an id.
 - **Guilds**: defaults and per-Discord-server settings — feed channel (picker of the guild's text
   channels), servers allowlist (toggles per configured server, or "All servers"), operator roles
   and per-command roles (chip pickers with role names), language (`en`, `es-MX`), admin bypass.
   Discord server names come from the bot (`/bot/meta`); when a name is not there yet the id is
   shown/typed instead.
-- **Power**: UPS/NUT watch (host, port, UPS name, thresholds), servers to stop (toggles) and
-  channels per guild (guild picker + channel picker).
 - **Events**: structured list (date/time, channel picker, message) instead of JSON.
 - **Commands**: structured editor per guild — description, server, ephemeral/hidden, single command
   or subcommands, RCON template lines and typed options. Saving emits `config/commands.json` shape
   and the bot re-registers each guild's set on its next poll.
-- **Overrides**: the runtime overrides the bot wrote (`/feed`, `/autostop`, `/language`) with
+- **Overrides**: the runtime overrides the bot wrote (`/feed`, `/language`) with
   readable targets/values and a button to clear one.
 - **Bot access**: the bridge token (works over plain HTTP via a copy fallback, rotate/regenerate)
   and how the bot uses it.
@@ -81,7 +78,7 @@ routes require a panel admin session; `/bot/*` requires both the PAT and the bri
 
 | Route | Methods | Auth | Purpose |
 |---|---|---|---|
-| `/config` | GET | session or PAT | The whole bundle: `revision`, `seeded`, `sections{servers,guilds,commands,power,event}`, `overrides{feeds,autostop,locales}` and `discord` (guild/channel/role names reported by the bot) |
+| `/config` | GET | session or PAT | The whole bundle: `schemaVersion`, `revision`, `seeded`, `sections{servers,guilds,commands,event}`, `overrides{feeds,locales}`, `minBotVersion` and `discord` (guild/channel/role names reported by the bot) |
 | `/admin/config` | PUT | admin | `{section, value}` — validate and replace one section |
 | `/admin/import` | POST | admin | Replace the whole bundle |
 | `/admin/overrides` | PUT | admin | `{kind, key, value}` — set one override (`value: null` clears it) |
@@ -98,10 +95,14 @@ bot applies on a new revision and skips identical writes). The bridge token live
 
 Sections are stored as raw JSON objects after validation, so keys written by a newer bot survive a
 round trip through this page. Validation covers the shape the bot depends on: numeric ids written
-as strings, unique aliases, auto-stop ranges (`hours` > 0 and ≤ 168, `warnMinutes`/`graceMinutes`
-0–120), locale tags, command definitions (name pattern, built-in collisions, template `{}`
-placeholders vs options, RCON template safety — no `;` or line breaks), power ranges and event
+as strings, unique aliases, locale tags, command definitions (name pattern, built-in collisions,
+template `{}` placeholders vs options, RCON template safety — no `;` or line breaks) and event
 dates/content.
+
+On upgrade from 0.2.x the plugin migrates the stored document once: the `power` section, the
+`autostop` override kind and each server's `autoStop` block are removed and the revision bumps.
+Those features now live in their own plugins (Idle Auto-Stop, and a future power plugin); the bot
+only relays their notices.
 
 ## Security notes
 

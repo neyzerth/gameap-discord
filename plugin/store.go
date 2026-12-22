@@ -16,14 +16,19 @@ const (
 	SectionServers  = "servers"
 	SectionGuilds   = "guilds"
 	SectionCommands = "commands"
-	SectionPower    = "power"
 	SectionEvent    = "event"
 )
 
 const (
-	OverrideFeeds    = "feeds"
-	OverrideAutostop = "autostop"
-	OverrideLocales  = "locales"
+	OverrideFeeds   = "feeds"
+	OverrideLocales = "locales"
+)
+
+// Contract versions shared with the bot (1.0): the bundle schema version the
+// bot understands and the oldest bot version that can apply it.
+const (
+	SchemaVersion = 1
+	MinBotVersion = "1.0.0"
 )
 
 // Discord metadata reported by the bot (names only; the page never talks to
@@ -137,8 +142,8 @@ func ValidateDiscordMeta(raw json.RawMessage) error {
 }
 
 var (
-	sectionNames       = []string{SectionServers, SectionGuilds, SectionCommands, SectionPower, SectionEvent}
-	overrideNames      = []string{OverrideFeeds, OverrideAutostop, OverrideLocales}
+	sectionNames       = []string{SectionServers, SectionGuilds, SectionCommands, SectionEvent}
+	overrideNames      = []string{OverrideFeeds, OverrideLocales}
 	reDigits           = regexp.MustCompile(`^[0-9]+$`)
 	reName             = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
 	reAlias            = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
@@ -147,7 +152,7 @@ var (
 	reUnsafeRCON       = regexp.MustCompile(`[\r\n;]`)
 	builtinCommandName = map[string]bool{
 		"feed": true, "servers": true, "status": true, "start": true, "stop": true,
-		"restart": true, "players": true, "rcon": true, "autostop": true, "language": true, "help": true,
+		"restart": true, "players": true, "rcon": true, "language": true, "help": true,
 	}
 )
 
@@ -155,17 +160,19 @@ var (
 // Sections are raw JSON objects so unknown keys written by newer bot versions
 // survive a round trip through the panel untouched.
 type Bundle struct {
-	Revision  int64                                 `json:"revision"`
-	Seeded    bool                                  `json:"seeded"`
-	Sections  map[string]json.RawMessage            `json:"sections"`
-	Overrides map[string]map[string]json.RawMessage `json:"overrides"`
+	SchemaVersion int                                   `json:"schemaVersion"`
+	Revision      int64                                 `json:"revision"`
+	Seeded        bool                                  `json:"seeded"`
+	Sections      map[string]json.RawMessage            `json:"sections"`
+	Overrides     map[string]map[string]json.RawMessage `json:"overrides"`
 }
 
 // NewBundle returns an empty, seeded=false document with all keys present.
 func NewBundle() Bundle {
 	b := Bundle{
-		Sections:  map[string]json.RawMessage{},
-		Overrides: map[string]map[string]json.RawMessage{},
+		SchemaVersion: SchemaVersion,
+		Sections:      map[string]json.RawMessage{},
+		Overrides:     map[string]map[string]json.RawMessage{},
 	}
 	for _, name := range sectionNames {
 		b.Sections[name] = json.RawMessage(`{}`)
@@ -177,7 +184,86 @@ func NewBundle() Bundle {
 }
 
 // Normalize fills nil maps so the JSON the bot reads always has the same shape.
+// MigrateLegacy removes configuration owned by features that moved out of the
+// bot in 1.0: the power/UPS section, the autostop override kind and the
+// per-server autoStop block. It reports whether anything changed and bumps the
+// revision once so the bot notices the cleaned document. Idempotent.
+func (b *Bundle) MigrateLegacy() bool {
+	changed := false
+	for name := range b.Sections {
+		if !knownSection(name) {
+			delete(b.Sections, name)
+			changed = true
+		}
+	}
+	for kind := range b.Overrides {
+		if !knownOverrideKind(kind) {
+			delete(b.Overrides, kind)
+			changed = true
+		}
+	}
+	if raw, ok := b.Sections[SectionServers]; ok {
+		if next, stripped := stripServerAutoStop(raw); stripped {
+			b.Sections[SectionServers] = next
+			changed = true
+		}
+	}
+	if changed {
+		b.Revision++
+	}
+	b.Normalize()
+	return changed
+}
+
+func knownSection(name string) bool {
+	for _, candidate := range sectionNames {
+		if candidate == name {
+			return true
+		}
+	}
+	return false
+}
+
+// stripServerAutoStop removes the legacy autoStop key from every server entry,
+// leaving every other key untouched.
+func stripServerAutoStop(raw json.RawMessage) (json.RawMessage, bool) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || trimmed[0] != '{' {
+		return raw, false
+	}
+	var servers map[string]json.RawMessage
+	if json.Unmarshal(trimmed, &servers) != nil {
+		return raw, false
+	}
+	stripped := false
+	for id, entryRaw := range servers {
+		var entry map[string]json.RawMessage
+		if json.Unmarshal(entryRaw, &entry) != nil || entry == nil {
+			continue
+		}
+		if _, ok := entry["autoStop"]; !ok {
+			continue
+		}
+		delete(entry, "autoStop")
+		next, err := json.Marshal(entry)
+		if err != nil {
+			continue
+		}
+		servers[id] = next
+		stripped = true
+	}
+	if !stripped {
+		return raw, false
+	}
+	next, err := json.Marshal(servers)
+	if err != nil {
+		return raw, false
+	}
+	return next, true
+}
+
 func (b *Bundle) Normalize() {
+	b.SchemaVersion = SchemaVersion
 	if b.Sections == nil {
 		b.Sections = map[string]json.RawMessage{}
 	}
@@ -392,8 +478,6 @@ func ValidateSection(name string, raw json.RawMessage) error {
 		return validateGuilds(raw)
 	case SectionCommands:
 		return validateCommands(raw)
-	case SectionPower:
-		return validatePower(raw)
 	case SectionEvent:
 		return validateEvent(raw)
 	default:
@@ -450,31 +534,6 @@ func validateServers(raw json.RawMessage) error {
 			}
 			if strings.TrimSpace(path) == "" {
 				return fmt.Errorf("%s.logPath cannot be empty (remove the key instead)", prefix)
-			}
-		}
-		if v, ok := entry["autoStop"]; ok && !isJSONNull(v) {
-			autoStop, err := objectOf(v, prefix+".autoStop")
-			if err != nil {
-				return err
-			}
-			if hv, ok := autoStop["hours"]; ok {
-				n, err := numberOf(hv, prefix+".autoStop.hours")
-				if err != nil {
-					return err
-				}
-				if n <= 0 || n > 168 {
-					return fmt.Errorf("%s.autoStop.hours must be over 0 and at most 168", prefix)
-				}
-			}
-			if wv, ok := autoStop["warnMinutes"]; ok {
-				if err := numberInRange(wv, prefix+".autoStop.warnMinutes", 0, 120); err != nil {
-					return err
-				}
-			}
-			if gv, ok := autoStop["graceMinutes"]; ok {
-				if err := numberInRange(gv, prefix+".autoStop.graceMinutes", 0, 120); err != nil {
-					return err
-				}
 			}
 		}
 	}
@@ -814,111 +873,6 @@ func validateCommandTarget(raw json.RawMessage, where string) []string {
 	return problems
 }
 
-func validatePower(raw json.RawMessage) error {
-	root, err := objectOf(raw, "power")
-	if err != nil {
-		return err
-	}
-	enabled := false
-	if v, ok := root["enabled"]; ok {
-		value, err := boolOf(v, "power.enabled")
-		if err != nil {
-			return err
-		}
-		enabled = value
-	}
-	if v, ok := root["dryRun"]; ok {
-		if _, err := boolOf(v, "power.dryRun"); err != nil {
-			return err
-		}
-	}
-	if v, ok := root["nut"]; ok && !isJSONNull(v) {
-		nut, err := objectOf(v, "power.nut")
-		if err != nil {
-			return err
-		}
-		if hv, ok := nut["host"]; ok {
-			host, err := stringOf(hv, "power.nut.host")
-			if err != nil {
-				return err
-			}
-			if strings.TrimSpace(host) == "" {
-				return fmt.Errorf("power.nut.host cannot be empty")
-			}
-		}
-		if pv, ok := nut["port"]; ok {
-			if err := numberInRange(pv, "power.nut.port", 1, 65535); err != nil {
-				return err
-			}
-		}
-		if uv, ok := nut["ups"]; ok {
-			ups, err := stringOf(uv, "power.nut.ups")
-			if err != nil {
-				return err
-			}
-			if enabled && strings.TrimSpace(ups) == "" {
-				return fmt.Errorf("power.nut.ups is required when enabled is true")
-			}
-		}
-		if tv, ok := nut["timeoutMs"]; ok {
-			if err := numberInRange(tv, "power.nut.timeoutMs", 500, 15000); err != nil {
-				return err
-			}
-		}
-	}
-	if v, ok := root["pollMs"]; ok {
-		if err := numberInRange(v, "power.pollMs", 2000, 60000); err != nil {
-			return err
-		}
-	}
-	if v, ok := root["servers"]; ok && !isJSONNull(v) {
-		if err := idListOf(v, "power.servers"); err != nil {
-			return err
-		}
-	}
-	if v, ok := root["channels"]; ok && !isJSONNull(v) {
-		channels, err := objectOf(v, "power.channels")
-		if err != nil {
-			return err
-		}
-		for gid, chRaw := range channels {
-			if !reDigits.MatchString(gid) {
-				return fmt.Errorf("power.channels: %q is not a numeric guild id", gid)
-			}
-			channel, err := stringOf(chRaw, "power.channels."+gid)
-			if err != nil {
-				return err
-			}
-			if !reDigits.MatchString(channel) {
-				return fmt.Errorf("power.channels.%s (%q) must be a numeric channel id", gid, channel)
-			}
-		}
-	}
-	for _, key := range []string{"notifyEveryoneOnLowBattery", "stopServersOnLowBattery"} {
-		if v, ok := root[key]; ok {
-			if _, err := boolOf(v, "power."+key); err != nil {
-				return err
-			}
-		}
-	}
-	if v, ok := root["lowBatteryMention"]; ok {
-		if _, err := stringOf(v, "power.lowBatteryMention"); err != nil {
-			return err
-		}
-	}
-	if v, ok := root["stopDelayMs"]; ok {
-		if err := numberInRange(v, "power.stopDelayMs", 0, 30000); err != nil {
-			return err
-		}
-	}
-	if v, ok := root["imminentOnBatteryMs"]; ok {
-		if err := numberInRange(v, "power.imminentOnBatteryMs", 0, 3600000); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 var eventTimeLayouts = []string{
 	time.RFC3339,
 	"2006-01-02T15:04:05Z0700",
@@ -1028,7 +982,7 @@ func ValidateOverrideKey(kind, key string) error {
 		if len(parts) != 2 || !reDigits.MatchString(parts[0]) || !reDigits.MatchString(parts[1]) {
 			return fmt.Errorf("feeds override key (%q) must be <guildId>:<serverId>", key)
 		}
-	case OverrideAutostop, OverrideLocales:
+	case OverrideLocales:
 		if !reDigits.MatchString(key) {
 			return fmt.Errorf("%s override key (%q) must be a numeric id", kind, key)
 		}
@@ -1063,33 +1017,6 @@ func ValidateOverride(kind string, raw json.RawMessage) error {
 			}
 			if !reDigits.MatchString(channel) {
 				return fmt.Errorf("feeds override.channelId (%q) must be a numeric channel id", channel)
-			}
-		}
-		return nil
-	case OverrideAutostop:
-		entry, err := objectOf(raw, "autostop override")
-		if err != nil {
-			return err
-		}
-		hv, ok := entry["hours"]
-		if !ok {
-			return fmt.Errorf("autostop override needs hours")
-		}
-		n, err := numberOf(hv, "autostop override.hours")
-		if err != nil {
-			return err
-		}
-		if n <= 0 || n > 168 {
-			return fmt.Errorf("autostop override.hours must be over 0 and at most 168")
-		}
-		if wv, ok := entry["warnMinutes"]; ok {
-			if err := numberInRange(wv, "autostop override.warnMinutes", 0, 120); err != nil {
-				return err
-			}
-		}
-		if gv, ok := entry["graceMinutes"]; ok {
-			if err := numberInRange(gv, "autostop override.graceMinutes", 0, 120); err != nil {
-				return err
 			}
 		}
 		return nil
