@@ -15,6 +15,40 @@
       </div>
       <p v-if="!seeded" class="dbc-hint">{{ t('not_seeded_hint') }}</p>
 
+      <!-- Bot status header (all tabs) -->
+      <div class="dbc-botbar">
+        <div class="dbc-statusline">
+          <GStatusBadge
+            :color="presenceOnline ? 'green' : 'orange'"
+            :text="presenceOnline ? t('status_online') : t('status_offline')"
+          />
+          <span v-if="presence" class="dbc-muted">
+            {{ t('status_bot_version') }}: {{ presence.version || t('status_unknown') }}<template v-if="presence.app?.tag"> · {{ presence.app.tag }}</template>
+          </span>
+          <span v-if="presence && presence.appliedRevision === revision" class="dbc-muted">
+            {{ fmt('status_bot_up_to_date', { rev: revision }) }}
+          </span>
+          <span v-else-if="presence" class="dbc-muted">
+            {{ fmt('status_pending', { rev: presence.appliedRevision ?? t('status_unknown') }) }}
+          </span>
+          <span v-else class="dbc-muted">{{ t('status_waiting') }}</span>
+        </div>
+        <div class="dbc-actions">
+          <GButton
+            v-if="presence && presence.appliedRevision !== revision"
+            color="white"
+            size="small"
+            @click="applyNow"
+          >
+            {{ t('apply_now') }}
+          </GButton>
+          <GButton color="white" size="small" @click="openTestForm">{{ t('send_test_message') }}</GButton>
+        </div>
+        <p v-if="versionMismatch" class="dbc-warn">
+          {{ fmt('status_version_warning', { bot: presence.version, plugin: status.plugin.version }) }}
+        </p>
+      </div>
+
       <nav class="dbc-tabs">
         <button
           v-for="item in tabs"
@@ -28,6 +62,106 @@
       </nav>
 
       <p v-if="message" :class="['dbc-msg', messageKind === 'error' ? 'dbc-error' : 'dbc-ok']">{{ message }}</p>
+
+      <!-- Inicio -->
+      <section v-if="tab === 'inicio'" class="dbc-section">
+        <OnboardingWizard
+          v-if="showWizard"
+          ref="wizardRef"
+          :config="configObject"
+          :status="status"
+          :discord="discord"
+          :panel-servers="panelServers"
+          @refresh="refresh"
+        />
+        <template v-else>
+          <GCard :title="t('bot_status_title')">
+            <div class="dbc-kv">
+              <div>
+                <span class="dbc-muted">{{ t('status_bot_version') }}</span>
+                <span class="dbc-kv-value">{{ presence?.version || t('status_unknown') }}</span>
+              </div>
+              <div>
+                <span class="dbc-muted">{{ t('status_bot_tag') }}</span>
+                <span class="dbc-kv-value">{{ presence?.app?.tag || t('status_unknown') }}</span>
+              </div>
+              <div>
+                <span class="dbc-muted">{{ t('status_app_id') }}</span>
+                <span class="dbc-kv-value">{{ presence?.app?.id || t('status_unknown') }}</span>
+              </div>
+              <div>
+                <span class="dbc-muted">{{ t('status_guilds') }}</span>
+                <span class="dbc-kv-value">{{ presence?.guilds?.length ?? 0 }}</span>
+              </div>
+              <div>
+                <span class="dbc-muted">{{ t('status_latency') }}</span>
+                <span class="dbc-kv-value">{{ latencyText }}</span>
+              </div>
+              <div>
+                <span class="dbc-muted">{{ t('status_applied_revision') }}</span>
+                <span class="dbc-kv-value">{{ presence?.appliedRevision ?? t('status_unknown') }}</span>
+              </div>
+              <div>
+                <span class="dbc-muted">{{ t('status_started_at') }}</span>
+                <span class="dbc-kv-value">{{ startedAtText }}</span>
+              </div>
+            </div>
+          </GCard>
+
+          <GCard ref="quickActionsCard" :title="t('quick_actions')">
+            <p class="dbc-label">{{ t('messages_section') }}</p>
+            <div class="dbc-row">
+              <label class="dbc-field">
+                <span>{{ t('message_channel') }}</span>
+                <select
+                  v-if="channelOptions.length"
+                  v-model="quickChannel"
+                  class="dbc-input"
+                  :aria-label="t('message_channel')"
+                >
+                  <option value="">{{ t('channel_choose') }}</option>
+                  <option v-for="c in channelOptions" :key="c.value" :value="c.value">{{ c.label }}</option>
+                </select>
+                <GInput
+                  v-else
+                  v-model:value="quickChannel"
+                  size="small"
+                  placeholder="123456789012345678"
+                  :aria-label="t('message_channel')"
+                />
+              </label>
+              <label class="dbc-field">
+                <span>{{ t('message_title') }}</span>
+                <GInput v-model:value="quickTitle" size="small" :aria-label="t('message_title')" />
+              </label>
+              <label class="dbc-field" style="grid-column: 1 / -1">
+                <span>{{ t('message_text') }}</span>
+                <GInput
+                  v-model:value="quickText"
+                  type="textarea"
+                  :autosize="{ minRows: 2, maxRows: 6 }"
+                  :aria-label="t('message_text')"
+                />
+              </label>
+            </div>
+            <div class="dbc-actions" style="margin-top: 10px">
+              <GButton
+                color="green"
+                size="small"
+                :disabled="quickBusy || !quickChannel || (!quickTitle.trim() && !quickText.trim())"
+                @click="sendQuickMessage"
+              >
+                {{ t('send_message') }}
+              </GButton>
+            </div>
+            <div class="dbc-actions" style="margin-top: 10px">
+              <GButton color="white" size="small" @click="applyNow">{{ t('apply_now') }}</GButton>
+              <GButton color="white" size="small" @click="reregisterCommands">{{ t('reregister_commands') }}</GButton>
+              <GButton color="white" size="small" @click="runOnboardingAgain">{{ t('run_onboarding_again') }}</GButton>
+            </div>
+          </GCard>
+        </template>
+      </section>
 
       <!-- Servers -->
       <section v-if="tab === 'servers'" class="dbc-section">
@@ -133,6 +267,36 @@
         </div>
       </section>
 
+      <!-- Notices -->
+      <section v-if="tab === 'notices'" class="dbc-section">
+        <p class="dbc-hint">{{ t('notices_hint') }}</p>
+        <GCard :title="t('notices_sources')">
+          <p v-if="!noticesDraft.length" class="dbc-hint">{{ t('notices_no_sources') }}</p>
+          <div v-for="(row, index) in noticesDraft" :key="row.id" class="dbc-line">
+            <span class="dbc-label">{{ row.id }}</span>
+            <label class="dbc-switch">
+              <GSwitch v-model:value="row.enabled" size="small" />
+              <span>{{ t('enabled') }}</span>
+            </label>
+            <GButton color="red" size="small" @click="noticesDraft.splice(index, 1)">{{ t('remove') }}</GButton>
+          </div>
+          <div class="dbc-line" style="margin-top: 10px">
+            <GInput
+              v-model:value="newNoticeSource"
+              size="small"
+              :aria-label="t('notices_plugin_id')"
+              :placeholder="t('notices_plugin_id')"
+            />
+            <GButton color="white" size="small" :disabled="!newNoticeSource" @click="addNoticeSource">
+              {{ t('notices_add_source') }}
+            </GButton>
+          </div>
+          <div class="dbc-actions" style="margin-top: 10px">
+            <GButton color="green" size="small" @click="saveNotices">{{ t('save') }}</GButton>
+          </div>
+        </GCard>
+      </section>
+
       <!-- Events -->
       <section v-if="tab === 'events'" class="dbc-section">
         <EventsEditor
@@ -180,8 +344,41 @@
         <p v-else class="dbc-hint">{{ t('no_overrides') }}</p>
       </section>
 
-      <!-- Bridge -->
-      <section v-if="tab === 'bridge'" class="dbc-section">
+      <!-- Bot -->
+      <section v-if="tab === 'bot'" class="dbc-section">
+        <GCard :title="t('bot_status_title')">
+          <div class="dbc-kv">
+            <div>
+              <span class="dbc-muted">{{ t('status_bot_version') }}</span>
+              <span class="dbc-kv-value">{{ presence?.version || t('status_unknown') }}</span>
+            </div>
+            <div>
+              <span class="dbc-muted">{{ t('status_bot_tag') }}</span>
+              <span class="dbc-kv-value">{{ presence?.app?.tag || t('status_unknown') }}</span>
+            </div>
+            <div>
+              <span class="dbc-muted">{{ t('status_app_id') }}</span>
+              <span class="dbc-kv-value">{{ presence?.app?.id || t('status_unknown') }}</span>
+            </div>
+            <div>
+              <span class="dbc-muted">{{ t('status_guilds') }}</span>
+              <span class="dbc-kv-value">{{ presence?.guilds?.length ?? 0 }}</span>
+            </div>
+            <div>
+              <span class="dbc-muted">{{ t('status_latency') }}</span>
+              <span class="dbc-kv-value">{{ latencyText }}</span>
+            </div>
+            <div>
+              <span class="dbc-muted">{{ t('status_applied_revision') }}</span>
+              <span class="dbc-kv-value">{{ presence?.appliedRevision ?? t('status_unknown') }}</span>
+            </div>
+            <div>
+              <span class="dbc-muted">{{ t('status_started_at') }}</span>
+              <span class="dbc-kv-value">{{ startedAtText }}</span>
+            </div>
+          </div>
+        </GCard>
+
         <GCard ref="bridgeCard" :title="t('tab_bridge')">
           <div class="dbc-row">
             <label class="dbc-field">
@@ -195,6 +392,36 @@
           </div>
           <p class="dbc-hint" style="margin-top: 10px">{{ t('bridge_hint') }}</p>
           <p class="dbc-hint" style="margin-top: 6px">{{ t('bridge_howto') }}</p>
+          <p class="dbc-hint" style="margin-top: 6px">{{ t('bridge_uses') }}</p>
+        </GCard>
+
+        <GCard :title="t('actions_title')">
+          <div class="dbc-actions" style="margin-bottom: 10px">
+            <GButton color="white" size="small" @click="loadStatus">{{ t('actions_refresh') }}</GButton>
+          </div>
+          <p v-if="!actionRows.length" class="dbc-hint">{{ t('actions_empty') }}</p>
+          <div v-else class="dbc-tablescroll">
+            <table class="dbc-table">
+              <thead>
+                <tr>
+                  <th>{{ t('action_time') }}</th>
+                  <th>{{ t('action_kind') }}</th>
+                  <th>{{ t('action_status') }}</th>
+                  <th>{{ t('action_detail') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="item in actionRows" :key="item.id">
+                  <td :data-label="t('action_time')">{{ item.timeText }}</td>
+                  <td :data-label="t('action_kind')">{{ item.kindLabel }}</td>
+                  <td :data-label="t('action_status')">
+                    <GStatusBadge :color="item.color" :text="item.statusLabel" />
+                  </td>
+                  <td :data-label="t('action_detail')">{{ item.detail }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </GCard>
       </section>
     </template>
@@ -202,23 +429,25 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { GCard, GInput, GStatusBadge, GSwitch } from '@gameap/ui'
 import CommandsEditor from './CommandsEditor.vue'
 import EventsEditor from './EventsEditor.vue'
 import GuildFields from './GuildFields.vue'
+import OnboardingWizard from './OnboardingWizard.vue'
 import {
-  getBridge, getConfig, getPanelServers, putOverride, putSection, rotateBridge,
+  getBridge, getConfig, getPanelServers, getStatus, postAction, putOnboarding, putOverride, putSection,
+  rotateBridge,
 } from './api.js'
-import { t } from './i18n.js'
+import { fmt, t } from './i18n.js'
 import {
   allChannelOptions, buildGuildsSection, channelName, guildDraftOf, guildLabel, newGuildDraft,
 } from './models.js'
 
-const tabs = ['servers', 'guilds', 'events', 'commands', 'overrides', 'bridge']
+const tabs = ['inicio', 'servers', 'guilds', 'notices', 'events', 'commands', 'overrides', 'bot']
 const BUILTIN_COMMANDS = ['servers', 'status', 'start', 'stop', 'restart', 'players', 'rcon', 'feed', 'language', 'help']
 
-const tab = ref('servers')
+const tab = ref('inicio')
 const loading = ref(true)
 const loadError = ref(false)
 const message = ref('')
@@ -226,24 +455,44 @@ const messageKind = ref('hint')
 
 const revision = ref(0)
 const seeded = ref(false)
+const minBotVersion = ref('')
 const sections = ref({
   servers: {},
   guilds: { defaults: {}, guilds: {} },
   commands: { guilds: {} },
   event: {},
+  notices: { sources: {} },
 })
 const overrides = ref({ feeds: {}, locales: {} })
-const discord = ref({ guilds: {} })
+const discordConfig = ref({ guilds: {} })
 const panelServers = ref([])
+const presence = ref(null)
+const status = ref({
+  presence: null,
+  inbox: { nextId: 0, items: [] },
+  onboarding: {},
+  plugin: null,
+})
+const statusError = ref(false)
+const statusTick = ref(0)
 
 const serversDraft = ref({})
 const addServerId = ref('')
 const guildsDraft = ref({ defaults: newGuildDraft(), guilds: {} })
 const newGuildId = ref('')
+const noticesDraft = ref([])
+const newNoticeSource = ref('')
 const bridge = reactive({ token: '' })
 const bridgeCard = ref(null)
+const wizardRef = ref(null)
+const quickActionsCard = ref(null)
 
-// --- labels -----------------------------------------------------------------------
+const quickChannel = ref('')
+const quickTitle = ref('')
+const quickText = ref('')
+const quickBusy = ref(false)
+
+// --- labels & helpers ---------------------------------------------------------------
 
 function serverDraftLabel(id) {
   const key = String(id)
@@ -261,6 +510,84 @@ function guildTitle(guildId) {
   const meta = discord.value?.guilds?.[String(guildId)]
   return meta?.name ? meta.name : `Guild ${guildId}`
 }
+
+function toUnixSeconds(value) {
+  const n = Number(value)
+  if (!Number.isFinite(n)) return NaN
+  return n > 1e12 ? n / 1000 : n
+}
+
+function formatTime(value) {
+  const sec = toUnixSeconds(value)
+  if (!Number.isFinite(sec) || sec <= 0) return t('status_unknown')
+  return new Date(sec * 1000).toLocaleString()
+}
+
+// --- status header ------------------------------------------------------------------
+
+const presenceOnline = computed(() => {
+  const p = presence.value
+  if (!p) return false
+  // read the tick so the freshness re-evaluates on each status refresh
+  void statusTick.value
+  const at = toUnixSeconds(p.at)
+  if (!Number.isFinite(at)) return false
+  return Date.now() / 1000 - at < 75
+})
+
+const versionMismatch = computed(() => {
+  const p = presence.value
+  const pluginVersion = status.value?.plugin?.version
+  return Boolean(p && pluginVersion && String(p.version ?? '') !== String(pluginVersion))
+})
+
+const showWizard = computed(
+  () => seeded.value !== true || !presence.value || (!status.value?.onboarding?.doneAt && !status.value?.onboarding?.skippedAt),
+)
+
+const latencyText = computed(() =>
+  presence.value?.latencyMs != null ? `${presence.value.latencyMs} ms` : t('status_unknown'),
+)
+
+const startedAtText = computed(() =>
+  presence.value?.startedAt != null ? formatTime(presence.value.startedAt) : t('status_unknown'),
+)
+
+const discord = computed(() => {
+  const guilds = {}
+  for (const [id, meta] of Object.entries(discordConfig.value?.guilds ?? {})) {
+    guilds[id] = {
+      name: meta?.name ?? '',
+      channels: (meta?.channels ?? []).map((c) => ({ id: String(c.id), name: c.name ?? '' })),
+      roles: (meta?.roles ?? []).map((r) => ({ id: String(r.id), name: r.name ?? '' })),
+    }
+  }
+  for (const g of presence.value?.guilds ?? []) {
+    const id = String(g.id)
+    const existing = guilds[id]
+    guilds[id] = {
+      name: g.name || existing?.name || '',
+      channels: (g.channels?.length ? g.channels : existing?.channels ?? []).map((c) => ({
+        id: String(c.id),
+        name: c.name ?? '',
+      })),
+      roles: (g.roles?.length ? g.roles : existing?.roles ?? []).map((r) => ({
+        id: String(r.id),
+        name: r.name ?? '',
+      })),
+    }
+  }
+  return { guilds }
+})
+
+const configObject = computed(() => ({
+  revision: revision.value,
+  seeded: seeded.value,
+  minBotVersion: minBotVersion.value,
+  sections: sections.value,
+  discord: discord.value,
+  presence: presence.value,
+}))
 
 // --- computed -----------------------------------------------------------------------
 
@@ -353,6 +680,37 @@ const overrideRows = computed(() => {
   return rows
 })
 
+function actionDetail(item) {
+  if (item?.error) return String(item.error)
+  const result = item?.result
+  if (result == null) return ''
+  if (typeof result === 'string') return result
+  try {
+    const text = JSON.stringify(result)
+    return text && text !== '{}' ? text : ''
+  } catch {
+    return ''
+  }
+}
+
+const actionRows = computed(() => {
+  const items = status.value?.inbox?.items ?? []
+  const known = ['send_message', 'sync_now', 'reregister_commands']
+  return [...items].reverse().map((item) => {
+    const kind = String(item?.kind ?? '')
+    const st = String(item?.status ?? '')
+    const color = st === 'done' ? 'green' : st === 'failed' ? 'red' : 'orange'
+    return {
+      id: item?.id,
+      timeText: formatTime(item?.createdAt),
+      kindLabel: known.includes(kind) ? t(`action_${kind}`) : kind,
+      statusLabel: ['queued', 'done', 'failed'].includes(st) ? t(`action_${st}`) : st,
+      color,
+      detail: actionDetail(item),
+    }
+  })
+})
+
 // --- load / save --------------------------------------------------------------------
 
 function resetDrafts() {
@@ -375,41 +733,101 @@ function resetDrafts() {
     guilds[id] = guildDraftOf(raw)
   }
   guildsDraft.value = { defaults: guildDraftOf(root.defaults ?? {}), guilds }
+
+  const sources = sections.value.notices?.sources ?? {}
+  noticesDraft.value = Object.entries(sources).map(([id, entry]) => ({
+    id,
+    enabled: entry?.enabled === true,
+    raw: entry && typeof entry === 'object' ? { ...entry } : {},
+  }))
 }
 
-async function load() {
-  loading.value = true
+let statusBusy = false
+
+async function loadStatus() {
+  if (statusBusy) return
+  statusBusy = true
+  try {
+    const data = await getStatus()
+    status.value = {
+      presence: data?.presence ?? null,
+      inbox: data?.inbox ?? { nextId: 0, items: [] },
+      onboarding: data?.onboarding ?? {},
+      plugin: data?.plugin ?? null,
+    }
+    presence.value = data?.presence ?? null
+    statusError.value = false
+  } catch (err) {
+    console.error('discordconfig: cannot load the bot status', err)
+    statusError.value = true
+  } finally {
+    statusBusy = false
+    statusTick.value += 1
+  }
+}
+
+async function load(silent = false) {
+  if (!silent) loading.value = true
   loadError.value = false
   try {
     const data = await getConfig()
     revision.value = data.revision ?? 0
     seeded.value = Boolean(data.seeded)
+    minBotVersion.value = data.minBotVersion ?? ''
     sections.value = {
       servers: data.sections?.servers ?? {},
       guilds: data.sections?.guilds ?? { defaults: {}, guilds: {} },
       commands: data.sections?.commands ?? { guilds: {} },
       event: data.sections?.event ?? {},
+      notices: data.sections?.notices ?? { sources: {} },
     }
     overrides.value = data.overrides ?? { feeds: {}, locales: {} }
-    discord.value = data.discord ?? { guilds: {} }
+    discordConfig.value = data.discord ?? { guilds: {} }
+    presence.value = data.presence ?? null
     resetDrafts()
   } catch (err) {
     console.error('discordconfig: cannot load the configuration', err)
-    loadError.value = true
+    if (!silent) loadError.value = true
   } finally {
-    loading.value = false
+    if (!silent) loading.value = false
   }
+}
+
+async function refresh() {
+  await Promise.all([load(true), loadStatus()])
 }
 
 function selectTab(item) {
   tab.value = item
   message.value = ''
-  if (item === 'bridge') loadBridge()
+  if (item === 'bot') loadBridge()
 }
 
 function flash(kind, text) {
   messageKind.value = kind
   message.value = text
+}
+
+let statusTimer = null
+const pendingTimers = new Set()
+
+function scheduleStatus(ms = 1500) {
+  const id = window.setTimeout(() => {
+    pendingTimers.delete(id)
+    loadStatus()
+  }, ms)
+  pendingTimers.add(id)
+  return id
+}
+
+function openTestForm() {
+  tab.value = 'inicio'
+  message.value = ''
+  if (showWizard.value) {
+    nextTick(() => wizardRef.value?.goToTest?.())
+  } else {
+    nextTick(() => quickActionsCard.value?.$el?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }))
+  }
 }
 
 async function loadBridge() {
@@ -425,8 +843,71 @@ async function saveSection(section, value) {
   message.value = ''
   try {
     await putSection(section, value)
+    postAction('sync_now').catch(() => {})
+    scheduleStatus(1500)
     flash('ok', t('saved'))
     await load()
+  } catch (err) {
+    flash('error', `${t('error')}: ${err.message}`)
+  }
+}
+
+// --- quick actions ------------------------------------------------------------------
+
+async function queueAction(kind) {
+  message.value = ''
+  try {
+    const item = await postAction(kind, {})
+    flash('ok', fmt('action_queued_id', { id: item?.id ?? '' }))
+    scheduleStatus(1500)
+  } catch (err) {
+    flash('error', `${t('error')}: ${err.message}`)
+  }
+}
+
+function applyNow() {
+  return queueAction('sync_now')
+}
+
+function reregisterCommands() {
+  return queueAction('reregister_commands')
+}
+
+async function sendQuickMessage() {
+  const channelId = String(quickChannel.value || '').trim()
+  const title = quickTitle.value.trim()
+  const text = quickText.value.trim()
+  if (!/^\d+$/.test(channelId)) {
+    flash('error', t('channel_choose'))
+    return
+  }
+  if (!title && !text) {
+    flash('error', t('message_needs_content'))
+    return
+  }
+  message.value = ''
+  quickBusy.value = true
+  try {
+    const payload = { channelId }
+    if (title) payload.title = title
+    if (text) payload.text = text
+    const item = await postAction('send_message', payload)
+    flash('ok', fmt('action_queued_id', { id: item?.id ?? '' }))
+    quickTitle.value = ''
+    quickText.value = ''
+    scheduleStatus(1500)
+  } catch (err) {
+    flash('error', `${t('error')}: ${err.message}`)
+  } finally {
+    quickBusy.value = false
+  }
+}
+
+async function runOnboardingAgain() {
+  message.value = ''
+  try {
+    await putOnboarding({ done: false, skipped: false })
+    await refresh()
   } catch (err) {
     flash('error', `${t('error')}: ${err.message}`)
   }
@@ -523,6 +1004,37 @@ function saveGuilds() {
   return saveSection('guilds', value)
 }
 
+// --- notices --------------------------------------------------------------------------
+
+function addNoticeSource() {
+  const id = String(newNoticeSource.value || '').trim()
+  if (!/^[a-z0-9_-]{1,64}$/.test(id)) {
+    flash('error', `${t('notices_plugin_id')}: "${id}"`)
+    return
+  }
+  if (noticesDraft.value.some((row) => row.id === id)) {
+    newNoticeSource.value = ''
+    return
+  }
+  noticesDraft.value.push({ id, enabled: true, raw: {} })
+  newNoticeSource.value = ''
+  message.value = ''
+}
+
+function buildNoticesSection() {
+  const sources = {}
+  for (const row of noticesDraft.value) {
+    const id = String(row?.id ?? '').trim()
+    if (!id) continue
+    sources[id] = { ...(row.raw ?? {}), enabled: row.enabled === true }
+  }
+  return { sources }
+}
+
+function saveNotices() {
+  return saveSection('notices', buildNoticesSection())
+}
+
 // --- overrides / bridge ----------------------------------------------------------------
 
 async function clearOverride(row) {
@@ -592,7 +1104,19 @@ async function rotate() {
 }
 
 onMounted(async () => {
-  const [servers] = await Promise.all([getPanelServers(), load()])
+  const [servers] = await Promise.all([getPanelServers(), load(), loadStatus()])
   panelServers.value = servers
+  statusTimer = window.setInterval(() => {
+    loadStatus()
+  }, 10000)
+})
+
+onUnmounted(() => {
+  if (statusTimer) {
+    clearInterval(statusTimer)
+    statusTimer = null
+  }
+  for (const id of pendingTimers) clearTimeout(id)
+  pendingTimers.clear()
 })
 </script>

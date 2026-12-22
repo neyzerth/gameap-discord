@@ -19,6 +19,48 @@
 .dbc-msg { margin: 0; }
 
 .dbc-statusline { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.dbc-botbar {
+  display: flex; flex-direction: column; gap: 8px; min-width: 0;
+  border: 1px solid var(--gameap-border); border-radius: 8px;
+  background: var(--gameap-surface); padding: 10px 12px;
+}
+.dbc-warn { color: var(--gameap-warning, var(--gameap-danger)); font-size: 13px; margin: 0; }
+.dbc-kv { display: grid; gap: 10px 14px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); min-width: 0; }
+.dbc-kv > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dbc-kv-value { font-size: 14px; color: var(--gameap-text); overflow-wrap: anywhere; word-break: break-word; }
+.dbc-stepper { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.dbc-step {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px;
+  border: 1px solid var(--gameap-border); border-radius: 999px;
+  background: transparent; color: var(--gameap-text-secondary); cursor: pointer;
+  font: inherit; font-size: 13px; min-height: 32px;
+}
+.dbc-step:hover { background: var(--gameap-surface-hover); }
+.dbc-step.active { background: var(--gameap-surface); border-color: var(--gameap-border-strong); color: var(--gameap-text); font-weight: 600; }
+.dbc-step-num {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; border-radius: 50%;
+  background: var(--gameap-border); color: var(--gameap-text); font-size: 11px; font-weight: 600;
+}
+.dbc-code-wrap { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.dbc-code {
+  margin: 0; padding: 10px 12px; max-width: 100%; overflow-x: auto;
+  border: 1px solid var(--gameap-border); border-radius: 6px;
+  background: var(--gameap-surface); color: var(--gameap-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.dbc-guildrow {
+  display: flex; flex-direction: column; gap: 10px; min-width: 0;
+  border: 1px solid var(--gameap-border); border-radius: 8px;
+  background: var(--gameap-surface); padding: 10px 12px;
+}
+.dbc-guildhead { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; min-width: 0; }
+.dbc-guildname { font-weight: 600; overflow-wrap: anywhere; }
+.dbc-guildid { color: var(--gameap-text-muted); font-size: 12px; overflow-wrap: anywhere; }
+.dbc-result-ok { color: var(--gameap-success); font-size: 14px; margin: 0; }
+.dbc-result-err { color: var(--gameap-danger); font-size: 14px; margin: 0; }
+.dbc-busy { opacity: .7; pointer-events: none; }
 
 .dbc-tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--gameap-border); padding-bottom: 8px; }
 .dbc-tab {
