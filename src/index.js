@@ -74,7 +74,7 @@ async function main() {
   client.once(readyEvent, async () => {
     log.info(`logged in as ${client.user.tag} — ${client.guilds.cache.size} guild(s)`);
 
-    // Configuration: the panel plugin `discordbot` is the source of truth; the
+    // Configuration: the panel plugin `discordconfig` is the source of truth; the
     // local config/*.json files are the bootstrap and the fallback while the
     // plugin is not installed, not seeded or unreachable.
     const initial = await syncConfig({ initial: true });

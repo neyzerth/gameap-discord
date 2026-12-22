@@ -1,7 +1,7 @@
 // Source of the bot configuration.
 //
-// The GameAP panel plugin `discordbot` is the source of truth: the bot polls
-// GET /api/plugins/discordbot/config with its PAT and applies the bundle
+// The GameAP panel plugin `discordconfig` is the source of truth: the bot polls
+// GET /api/plugins/discordconfig/config with its PAT and applies the bundle
 // (servers, guilds, custom commands, power, events and the runtime overrides)
 // whenever the revision changes. The local config/*.json files are the
 // bootstrap and the fallback used while the plugin is not installed, not seeded

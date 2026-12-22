@@ -19,7 +19,7 @@ let serversFile = null;
 let guildsFile = null;
 let overrides = {}; // runtime /feed toggles: { "<guildId>:<serverId>": true|false|{on, channelId} }
 // Where the base config comes from: 'files' (local config/*.json, the bootstrap
-// and the fallback) or 'plugin' (the panel plugin `discordbot`, the source of
+// and the fallback) or 'plugin' (the panel plugin `discordconfig`, the source of
 // truth; see config-source.js).
 let source = 'files';
 

@@ -30,29 +30,29 @@ cp config/guilds.example.json  config/guilds.json    # and edit the real alias/l
 
 ## Configuration source: the panel plugin
 
-The **Discord Bot Config** GameAP plugin (`discordbot`) is the **source of truth**: the `servers`,
+The **Discord Bot Config** GameAP plugin (`discordconfig`) is the **source of truth**: the `servers`,
 `guilds`, `commands`, `power` and `event` sections plus the runtime overrides live in the plugin's
 `gameap-storage` and are edited from its page in the panel (**Admin → Discord Bot**, and a
 **Discord** tab on every server page). The files in `config/` and `data/` remain the **bootstrap
 and fallback** while the plugin is not installed, not seeded or unreachable.
 
-The bot polls `GET /api/plugins/discordbot/config` with its PAT every `CONFIG_POLL_MS` (30 s) and
+The bot polls `GET /api/plugins/discordconfig/config` with its PAT every `CONFIG_POLL_MS` (30 s) and
 applies a new revision **without restarting**: `servers`, `guilds` and the overrides are read live
 by the next watcher tick, a `commands` change re-registers the per-guild command sets in Discord,
 and `power`/`event` restart their loops. The runtime overrides (`/feed`, `/autostop`, `/language`)
-are persisted through `POST /api/plugins/discordbot/bot/overrides` with the bridge token shown on
+are persisted through `POST /api/plugins/discordconfig/bot/overrides` with the bridge token shown on
 the plugin's **Bot access** tab (`BOT_CONFIG_TOKEN`); the local `data/*.json` file is written too as
 the fallback mirror.
 
 The startup log says which source is in charge: `config source: panel plugin (revision N)` or
 `config source: local files`. Seeding an empty plugin: start the bot once with `BOT_CONFIG_TOKEN`
 and `BOT_CONFIG_AUTO_SEED=true`; on the first poll it sees `seeded: false` and uploads the local
-`config/*.json` and overrides through `POST /api/plugins/discordbot/bot/import`. After that the
+`config/*.json` and overrides through `POST /api/plugins/discordconfig/bot/import`. After that the
 plugin is in charge (the seed only happens while it has nothing stored).
 
 ```mermaid
 flowchart LR
-  PAGE["Panel page<br/>Admin → Discord Bot"] --> PLG["discordbot plugin<br/>gameap-storage: bundle"]
+  PAGE["Panel page<br/>Admin → Discord Bot"] --> PLG["discordconfig plugin<br/>gameap-storage: bundle"]
   BOT["gameap-bot"] -- "GET /config (PAT)<br/>every CONFIG_POLL_MS" --> PLG
   BOT -- "POST /bot/overrides<br/>X-Bot-Token" --> PLG
   FILES["config/*.json + data/*.json"] -. "fallback / seed" .-> BOT

@@ -76,17 +76,17 @@ export async function playerNames(id) {
 // --- Discord Bot Config plugin (source of truth for the bot configuration) ---
 // Read route: RequiresAuth without AdminOnly, so the PAT is enough. Write
 // routes additionally require the bridge token the panel plugin shows.
-export const pluginConfig = () => api('/api/plugins/discordbot/config');
+export const pluginConfig = () => api('/api/plugins/discordconfig/config');
 
 export const pluginBotOverride = ({ kind, key, value }, token) =>
-  api('/api/plugins/discordbot/bot/overrides', {
+  api('/api/plugins/discordconfig/bot/overrides', {
     method: 'POST',
     body: { kind, key, value },
     headers: { 'X-Bot-Token': token },
   });
 
 export const pluginBotImport = (payload, token) =>
-  api('/api/plugins/discordbot/bot/import', {
+  api('/api/plugins/discordconfig/bot/import', {
     method: 'POST',
     body: payload,
     headers: { 'X-Bot-Token': token },
