@@ -14,10 +14,3 @@ plugin/dist/
 plugin/frontend/dist/
 plugin/frontend/node_modules/
 *.wasm
-
-# Legacy local bot config (removed from the bot in 1.0; kept ignored while migrating)
-bot/config/servers.json
-bot/config/guilds.json
-bot/config/commands.json
-bot/config/power.json
-bot/config/event.json

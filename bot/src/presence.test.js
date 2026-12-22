@@ -45,6 +45,14 @@ test('BOT_VERSION comes from package.json', () => {
   assert.equal(BOT_VERSION, pkg.version);
 });
 
+test('buildPresence matches contract/presence.example.json', () => {
+  const example = JSON.parse(readFileSync(new URL('../../contract/presence.example.json', import.meta.url), 'utf8'));
+  const built = buildPresence(fakeClient(), { now: 1_766_503_600_000, appliedRevision: 8 });
+  assert.deepEqual(Object.keys(built).sort(), Object.keys(example).sort());
+  assert.deepEqual(Object.keys(built.app).sort(), Object.keys(example.app).sort());
+  assert.deepEqual(Object.keys(built.guilds[0]).sort(), Object.keys(example.guilds[0]).sort());
+});
+
 test('buildPresence reports app, guild names, channels/roles and applied revision', () => {
   const p = buildPresence(fakeClient(), { now: 1_700_000_000_000, appliedRevision: 8 });
   assert.equal(p.version, BOT_VERSION);
