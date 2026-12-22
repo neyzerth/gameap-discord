@@ -46,7 +46,7 @@ export const discordBotConfigPlugin = {
             path: '/',
             name: 'index',
             component: SettingsPage,
-            meta: { title: '@:title' },
+            meta: { title: 'Discord Bot Config' },
         },
     ],
 
