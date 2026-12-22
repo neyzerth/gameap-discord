@@ -1,0 +1,104 @@
+/* Shared styles for the discord bot config plugin pages (admin page + per
+   server tab). Panel theme tokens (--gameap-*, shipped as /theme.css) flip with
+   html.dark automatically. The panel injects plugin CSS globally, hence the
+   `.dbc-` prefix on every selector. */
+.dbc-page {
+  display: flex; flex-direction: column; gap: 16px; padding: 4px 2px 16px;
+  color: var(--gameap-text); min-width: 0; max-width: 100%;
+}
+.dbc-head h2 { margin: 0 0 4px; font-size: 20px; font-weight: 600; line-height: 1.25; }
+.dbc-hint { color: var(--gameap-text-muted); font-size: 13px; margin: 0; }
+.dbc-muted { color: var(--gameap-text-muted); font-size: 12px; }
+.dbc-error { color: var(--gameap-danger); font-size: 14px; margin: 0; }
+.dbc-ok { color: var(--gameap-success); font-size: 14px; margin: 0; }
+.dbc-msg { margin: 0; }
+
+.dbc-statusline { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.dbc-badge {
+  display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  background: var(--gameap-warning-soft); color: var(--gameap-warning-soft-text);
+}
+.dbc-badge[data-ok="1"] { background: var(--gameap-success-soft); color: var(--gameap-success-soft-text); }
+
+.dbc-tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--gameap-border); padding-bottom: 8px; }
+.dbc-tab {
+  padding: 6px 12px; border-radius: 6px; border: 1px solid transparent; background: transparent;
+  color: var(--gameap-text-secondary); cursor: pointer; font: inherit; font-size: 14px; min-height: 34px;
+}
+.dbc-tab:hover { background: var(--gameap-surface-hover); }
+.dbc-tab.active { background: var(--gameap-surface); border-color: var(--gameap-border-strong); color: var(--gameap-text); font-weight: 600; }
+
+.dbc-section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.dbc-card {
+  margin: 0; min-width: 0; padding: 12px 14px; border: 1px solid var(--gameap-border);
+  border-radius: 8px; background: var(--gameap-surface);
+}
+.dbc-cardhead { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.dbc-cardhead .dbc-danger { margin-left: auto; }
+
+.dbc-row {
+  display: grid; gap: 10px 14px; align-items: end;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+.dbc-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 13px; color: var(--gameap-text-secondary); }
+.dbc-narrow { max-width: 150px; }
+.dbc-input {
+  box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%;
+  padding: 6px 8px; border: 1px solid var(--gameap-border-strong); border-radius: 6px;
+  background: var(--gameap-surface); color: var(--gameap-text); font: inherit; font-size: 14px;
+}
+.dbc-input:focus { outline: 2px solid var(--gameap-ring-subtle); outline-offset: 0; border-color: var(--gameap-border-strong); }
+.dbc-textarea { min-height: 180px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.45; resize: vertical; }
+.dbc-textarea-sm { min-height: 90px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+.dbc-check { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--gameap-text-secondary); min-height: 34px; }
+.dbc-check input { accent-color: var(--gameap-primary); }
+
+.dbc-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.dbc-btn {
+  padding: 6px 12px; border-radius: 6px; border: 1px solid var(--gameap-border-strong);
+  background: var(--gameap-surface); color: var(--gameap-text); cursor: pointer; font: inherit; font-size: 14px;
+  min-height: 34px;
+}
+.dbc-btn:hover { background: var(--gameap-surface-hover); }
+.dbc-btn:disabled { opacity: .55; cursor: default; }
+.dbc-primary { background: var(--gameap-primary); border-color: transparent; color: #fff; font-weight: 600; }
+.dbc-primary:hover { background: var(--gameap-primary-hover); }
+.dbc-danger { color: var(--gameap-danger); }
+
+.dbc-tablescroll { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+.dbc-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.dbc-table th, .dbc-table td {
+  text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--gameap-border);
+  vertical-align: top; word-break: break-word;
+}
+.dbc-table th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--gameap-text-muted); background: var(--gameap-table-header); }
+.dbc-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+
+@media (max-width: 720px) {
+  .dbc-page { gap: 12px; padding: 0 0 12px; }
+  .dbc-head h2 { font-size: 18px; }
+  .dbc-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dbc-narrow { max-width: 100%; }
+  .dbc-tablescroll { overflow-x: visible; }
+  .dbc-table, .dbc-table tbody, .dbc-table tr, .dbc-table td { display: block; width: 100%; }
+  .dbc-table thead { display: none; }
+  .dbc-table tr {
+    border: 1px solid var(--gameap-border); border-radius: 8px;
+    background: var(--gameap-surface); padding: 4px 12px; margin-bottom: 10px;
+  }
+  .dbc-table td { border-bottom: 1px dashed var(--gameap-border); padding: 8px 0; text-align: left; }
+  .dbc-table td:last-child { border-bottom: none; }
+  .dbc-table td::before {
+    content: attr(data-label); display: block; margin-bottom: 3px;
+    font-size: 11px; text-transform: uppercase; letter-spacing: .04em;
+    color: var(--gameap-text-muted);
+  }
+  .dbc-table td.dbc-actions { display: flex; justify-content: stretch; padding-top: 10px; }
+  .dbc-table td.dbc-actions::before { display: none; }
+  .dbc-table td.dbc-actions .dbc-btn { flex: 1 1 0; min-width: 0; }
+  .dbc-card { padding: 10px 12px; }
+}
+
+@media (max-width: 380px) {
+  .dbc-row { grid-template-columns: minmax(0, 1fr); }
+}
