@@ -108,5 +108,8 @@ export function startEventWatch(client) {
   };
 
   tick();
-  return setInterval(tick, cfg.pollMs);
+  const timer = setInterval(tick, cfg.pollMs);
+  // Returned so index.js can stop and restart the loop when the event section
+  // changes (cfg is read once, when the loop starts).
+  return { stop: () => clearInterval(timer) };
 }
