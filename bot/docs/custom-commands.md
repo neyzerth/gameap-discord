@@ -1,8 +1,10 @@
-# Config commands (RCON shortcuts)
+# Custom commands (RCON shortcuts)
 
-`config/commands.json` adds slash commands **per guild** that send one RCON command each: instead of
-typing the whole `/rcon` line, an operator runs `/modcommand add player: Steve` and the bot sends
-`modcommand add Steve` to the panel. It is meant for mod or console commands a guild uses often.
+The panel plugin's **Commands** section (`sections.commands` of the config bundle, edited at
+**Admin → Discord Bot → Commands**) adds slash commands **per guild** that send one RCON command
+each: instead of typing the whole `/rcon` line, an operator runs `/modcommand add player: Steve`
+and the bot sends `modcommand add Steve` to the panel. It is meant for mod or console commands a
+guild uses often.
 
 ## Shape
 
@@ -40,7 +42,7 @@ typing the whole `/rcon` line, an operator runs `/modcommand add player: Steve` 
 | Field | Meaning |
 |---|---|
 | `description` | Command description `Discord` shows, up to 100 characters |
-| `server` | Id from `config/servers.json`. Without it the command gets a `server` option with autocomplete |
+| `server` | Id from the panel's `servers` section. Without it the command gets a `server` option with autocomplete |
 | `ephemeral` | `true` → only the person who ran it sees the reply |
 | `hidden` | `true` → registered hidden from non-admins (`default_member_permissions` `"0"`) |
 | `subcommands` | Map of subcommand → `{ "description", "template", "options" }`. Leave it out and put `template` + `options` at the top level for a command without subcommands |
@@ -48,22 +50,27 @@ typing the whole `/rcon` line, an operator runs `/modcommand add player: Steve` 
 | `templates` | A pipeline: several RCON lines sent in order with the same arguments (add and then reload). Use it **or** `template`, never both |
 | `options[]` | `name`, `type` (`string`, `integer`, `boolean`), `description`, `required`, `source` (`"players"` autocompletes the players online), `pattern`, `min`, `max` |
 
+The plugin validates names (lowercase pattern, no collision with a built-in command), the `server`
+id, template placeholders vs options and the RCON safety rules (no `;` or line breaks) before saving.
+Details of the editor and validation are in [plugin/README.md](../../plugin/README.md).
+
 ## Registration
 
-Config commands are registered **per guild at startup**: the bot sends that guild its own command
-set, so they appear in seconds (no wait for a global command to propagate) and only in the guild
-that defines them. The built-in commands keep their global registration from `npm run deploy`.
+Custom commands are registered **per guild**: the bot sends that guild its own command set, so they
+appear in seconds (no wait for a global command to propagate) and only in the guild that defines
+them. The built-in commands keep their global registration from `npm run deploy`.
 
-- A config command may not reuse a built-in name.
-- Do **not** run `npm run deploy --guild <id>` in a guild with config commands: it replaces that
-  guild's set and removes them until the next restart.
-- Like `servers.json`, `config/commands.json` is local: the repo ships only
-  `config/commands.example.json`.
+- The bot registers them at startup and again whenever the `commands` section changes (a saved
+  section bumps the revision and the page queues `sync_now`, or the next config poll applies it) —
+  no container restart. The panel also exposes a `reregister_commands` action.
+- A custom command may not reuse a built-in name.
+- Do **not** run `npm run deploy --guild <id>` in a guild with custom commands: it replaces that
+  guild's set and removes them until the next reload/restart.
 
 ## Who may run it
 
 The same gate as `/rcon`: `commandRoles.<command>` → `operatorRoleIds` → everyone, plus the
-Administrator bypass. Because that gate is what enforces it, config commands are registered
+Administrator bypass. Because that gate is what enforces it, custom commands are registered
 **visible** and need no grant in Server Settings → Integrations. With `"hidden": true` you must
 grant the roles by hand instead; `npm run check:permissions` audits only the gated built-ins.
 
@@ -79,20 +86,21 @@ grant the roles by hand instead; `npm run check:permissions` audits only the gat
 
 ## Verification
 
-At startup the bot logs what it registered:
+At startup and after a reload the bot logs what it registered:
 
 ```text
 registered 1 config command(s) in guild 123456789012345678: /modcommand
 ```
 
 A definition the bot cannot use is skipped with its reason (`docker compose logs gameap-bot`)
-instead of stopping the bot. Config commands do not show up in `/help`, which lists the built-ins.
+instead of stopping the bot. Custom commands do not show up in `/help`, which lists the built-ins.
 
 ## Common problems
 
 | Symptom | Cause |
 |---|---|
-| The command is not in the picker | The definition was skipped: the startup log says why (bad name, `server` that is not in `servers.json`, a `{hole}` with no matching option…) |
+| The command is not in the picker | The definition was skipped: the log says why (bad name, `server` not in the panel's `servers` section, a `{hole}` with no matching option…) |
 | `Invalid value for \`player\`` | The value is empty or does not match `pattern` |
-| `That server is not available in this Discord server` | That guild's `servers` list does not include the server |
-| It vanished after a deploy | `npm run deploy --guild` replaced the guild's command set: restart the bot |
+| `That server is not available in this Discord server` | That guild's `servers` list in the panel does not include the server |
+| It vanished after a deploy | `npm run deploy --guild` replaced the guild's command set: restart the bot or trigger a re-register |
+| Changes don't appear | The panel save didn't reach the bot: check `sync_now`/`BOT_CONFIG_TOKEN` and the logs for a reload |

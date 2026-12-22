@@ -4,9 +4,9 @@ The feed is the only part of the bot that does **not** respond to a command: a b
 
 ## Cycle
 
-Every `POLL_INTERVAL_MS` (20 s by default) the watcher polls the servers from `pollTargets()` (those with `announce: true` in `config/servers.json`), **once per server**, regardless of how many channels are watching it.
+Every `POLL_INTERVAL_MS` (20 s by default) the watcher polls the servers from `pollTargets()` (those with `announce: true` or `pluginNotices: true` in the panel's `servers` section), **once per server**, regardless of how many channels are watching it.
 
-**Who receives a notice**: only the guilds that can *see* that game server. `servers` in `config/guilds.json` is the single allowlist — a guild that does not list the server gets nothing, even when it has a `feedChannelId` (and `/feed` would refuse that server anyway, since it resolves through the same list). Inside a guild that does see it, the channel is the runtime `/feed` override → `feeds[<server>]` → `feedChannelId`.
+**Who receives a notice**: only the guilds that can *see* that game server. `servers` in the panel's `guilds` section is the single allowlist — a guild that does not list the server gets nothing, even when it has a `feedChannelId` (and `/feed` would refuse that server anyway, since it resolves through the same list). Inside a guild that does see it, the channel is the runtime `/feed` override (panel `overrides.feeds`) → `feeds[<server>]` → `feedChannelId`.
 
 ```mermaid
 sequenceDiagram
@@ -33,11 +33,11 @@ Before asking for players, the watcher checks `rconFeatures()`. If the game does
 
 ## Where the player list comes from
 
-Each server picks one of two sources in `config/servers.json`:
+Each server picks one of two sources in the panel plugin's `servers` section:
 
 | Source | Needs | Cost per cycle |
 |---|---|---|
-| **`logPath`** (recommended for Minecraft) | the server log mounted read-only in the container | a `stat` plus the bytes appended since the last read |
+| **`logPath`** (recommended for Minecraft) | the server log mounted read-only in the bot container at the same `/gameap/...` path | a `stat` plus the bytes appended since the last read |
 | RCON (default) | `playersList` support in the game | a `list` command, and two lines in the server log |
 
 With `logPath` the watcher reads the log the server already writes: the players of the **current run** (everything after the last `Done (...)` line) are the baseline, and from then on only the appended bytes are parsed. Joins and leaves come from the log text, so `list` is never sent and the console stops showing `Thread RCON Client ... started` / `shutting down` every 20 s.
@@ -47,7 +47,7 @@ With `logPath` the watcher reads the log the server already writes: the players 
        "logPath": "/gameap/cuervitos-mc/logs/latest.log" }
 ```
 
-That path is the container's, not the host's: `compose.yaml` mounts `${GAMEAP_SERVERS_DIR}` at `/gameap` read-only. The panel is still asked for `GET /status` on these servers, because a stopped server keeps its last log and reading it would revive a stale player list.
+That path is the container's, not the host's: `compose.yaml` mounts `${GAMEAP_SERVERS_DIR}` at `/gameap` read-only. When the bot runs on a **separate server** from the panel, mount the game logs in the bot container at that path too; otherwise leave `logPath` empty and use RCON. The panel is still asked for `GET /status` on these servers, because a stopped server keeps its last log and reading it would revive a stale player list.
 
 ```mermaid
 sequenceDiagram
@@ -98,7 +98,7 @@ stateDiagram-v2
 
 One embed per change, with the same rules in all channels:
 
-- Author: `🎲 MC Survival` (emoji + label from `servers.json`).
+- Author: `🎲 MC Survival` (emoji + label from the panel's `servers` section).
 - Body: `🟢 joined: alice` and/or `🔴 left: bob` (both can happen in the same cycle).
 - Color: green if there were only joins, amber if there were leaves.
 - Footer: `Online now: 3`.
@@ -125,21 +125,29 @@ docker restart gameap-bot
 
 **Silence a channel**: `/feed mc-survival off` in that channel.
 **Move the feed to another channel**: `/feed mc-survival on` in the new channel (the override points to the channel where you ran it).
-**Back to the config**: delete the `"<guild>:<server>"` key from `data/feeds.json` and restart.
+**Back to the panel guild config**: clear the `"<guild>:<server>"` override in the plugin's **Overrides** tab.
 
-## What about inactivity auto-shutdown?
+## Inactivity auto-stop notices
 
-The **same watcher** feeds the auto-shutdown clock (`/autostop`): when an OK poll returns 0 players, it starts counting time, warns the feed when little time is left and shuts the server down when the threshold is reached. Notices go to the same subscribed channels (`feedTarget`), so in the feed channel you can see all three things: joins/leaves, the advance warning and the automatic shutdown.
+The bot does **not** shut servers down on its own anymore: the **Idle Auto-Stop** panel plugin owns
+that logic and publishes notices through the panel notice contract
+(`GET /api/plugins/<pluginId>/notices`). The bot polls the enabled sources in the `notices` section
+of its configuration and relays `idle` (advance warning), `stopped` (auto-shutdown) and generic
+`message` notices to Discord.
 
-Details, rules and how to test it: [autostop.md](autostop.md).
+For a server, notices go to the guild's feed channel when **Plugin notices** (`pluginNotices: true`)
+is enabled in the panel's `servers` section; a notice with an explicit `channel_id` goes to that
+channel. Delivery is idempotent: a cursor per source and server/channel is stored in
+`data/state.json` (`noticeCursors`), and the backlog existing when a source is first seen is skipped.
+See [configuration.md](configuration.md) for the `notices` section.
 
 ## Common problems
 
 | Symptom | Likely cause | What to check |
 |---|---|---|
-| Nothing ever arrives at the channel | Missing `announce: true` or the guild has no `feedTarget()` | Container `logs`: look for `baseline server 8`; and `/feed` with `on` |
+| Nothing ever arrives at the channel | Missing `announce: true` or the guild has no `feedTarget()` | Container `logs`: look for `baseline server 8`; and `/feed` with `on`; check the panel guild config |
 | One notice arrived and then nothing | Nobody actually joined/left | Try `/players mc-survival` |
 | The channel floods with notices on startup | State deleted and server shut down | Check `data/state.json` (it must exist with `players`) |
-| `does not support listing players` | The game doesn't support `list` via RCON | Normal: that server can't have a feed |
+| `does not support listing players` | The game doesn't support `list` via RCON | Normal: that server can't have a feed unless it uses `logPath` |
 | With `logPath`: nothing is ever announced | Wrong path, or the mount is missing | `docker logs`: look for `player source = log ...`; `docker compose exec gameap-bot ls -l <logPath>` |
 | `could not announce to <id>` | The bot lost permission in the channel (or it was deleted) | Permissions: View Channel + Send Messages + Embed Links |

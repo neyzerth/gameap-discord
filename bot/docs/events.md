@@ -1,10 +1,11 @@
 # Scheduled messages (events)
 
 Some things the bot says are not a reaction to anything: an in-game event starting, a date, a tease
-for the server. `config/event.json` is a small schedule of **one-shot messages** with the exact time
-and the channels that should receive them.
+for the server. The panel plugin's **Events** section (part of the `discordconfig` bundle,
+edited at **Admin → Discord Bot → Events**) is a small schedule of **one-shot messages** with the
+exact time and the channels that should receive them.
 
-> **Optional feature.** With no `config/event.json` (or `enabled: false`) the loop never starts: no
+> **Optional feature.** With `enabled` not set to `true` (or no events) the loop never starts: no
 > timer, no log noise, and nothing else in the bot changes.
 
 ## How it works
@@ -31,8 +32,8 @@ Two deliberate choices:
   container is restarting, the host is off, or the deploy lands late, the message still goes out
   once. Anything older than the window is reported as missed and dropped, so a machine that was off
   for days does not dump a pile of stale messages on the next start.
-- **The text comes from the config file, not from the locale catalogs.** A 🎃 is a 🎃 in every
-  language; when you do want a sentence, write it once per language in that file.
+- **The text comes from the panel configuration, not from the locale catalogs.** A 🎃 is a 🎃 in
+  every language; when you do want a sentence, write it once per language in that entry.
 
 ## Exact rules
 
@@ -49,8 +50,8 @@ Two deliberate choices:
 
 ## Configuration
 
-`config/event.json` is local (gitignored and excluded from the image, like the other real configs);
-the repo ships `config/event.example.json`.
+The schedule is the `sections.event` object of the panel plugin's config bundle; the plugin
+validates and stores it when you save the **Events** page.
 
 ```json
 {
@@ -79,14 +80,19 @@ the repo ships `config/event.example.json`.
 Bad entries are dropped and logged as warnings — a typo in one line never keeps the bot from starting.
 The bot needs **View Channel** and **Send Messages** in every channel listed.
 
+Saving the Events section bumps the config revision and the page queues `sync_now`; the bot
+restarts its event loop in ≤ 5 s (or on the next `CONFIG_POLL_MS`, 30 s), without a container
+restart.
+
 ## Testing it safely
 
 1. Pick a channel nobody watches and put `at` two minutes in the future.
-2. `docker compose restart` (the config is read once at startup) and follow `docker logs -f gameap-bot`:
-   `event watch on: 1 scheduled message(s)` at boot, then `event sent:` at the hour.
-3. To check idempotency, restart again: no second message, because the mark lives in `data/state.json`.
-4. Delete the `events.sent` entry (or the key inside it) to replay, or remove the file to turn the
-   feature off and restart.
+2. Save the Events section in the panel and follow `docker logs -f gameap-bot`:
+   `event watch on: 1 scheduled message(s)` after the reload, then `event sent:` at the hour.
+3. To check idempotency, restart the container (or apply again): no second message, because the
+   mark lives in `data/state.json`.
+4. Delete the `events.sent` entry (or the key inside it) to replay, or disable the feature in the
+   panel to turn it off.
 
 ## Why not a slash command or a system cron
 

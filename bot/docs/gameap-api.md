@@ -1,7 +1,9 @@
 # The GameAP API the bot uses
 
 All traffic goes over HTTP to the panel. The bot does **not** talk to the daemon or to the game
-ports, and it **does not** open any port: it uses `GAMEAP_API_URL` (by default `http://127.0.0.1:8025`).
+ports, and it **does not** open any port: it uses `GAMEAP_API_URL` (by default
+`http://127.0.0.1:8025`). When the bot runs on a different server than the panel, point
+`GAMEAP_API_URL` at the panel's reachable URL.
 
 ## Authentication
 
@@ -16,6 +18,8 @@ curl -s http://127.0.0.1:8025/api/servers \
   abilities from the table below.
 - `src/gameap.js` takes the token from `GAMEAP_TOKEN` and **never** logs it (the logs only show
   messages and status codes).
+- The plugin's `/bot/*` routes additionally require the **bridge token** in the `X-Bot-Token`
+  header (`BOT_CONFIG_TOKEN`); the read routes (`/config`, `/notices`) accept the PAT alone.
 - Invalid/expired token → the panel answers 401/403 and the bot relays the panel's message.
 
 ## Required PAT abilities
@@ -29,7 +33,8 @@ curl -s http://127.0.0.1:8025/api/servers \
 | `server:rcon-players` | `/players`, `/status`, watcher |
 | `server:rcon-console` | `/rcon` |
 
-If an ability is missing, the corresponding command fails with the panel's error (403).
+If an ability is missing, the corresponding command fails with the panel's error (403). The plugin
+config/notices routes are read with the same PAT (`RequiresAuth`, no admin session).
 
 ## Endpoints
 
@@ -47,15 +52,28 @@ If an ability is missing, the corresponding command fails with the panel's error
 The `task_id` of start/stop/restart is the daemon task id: the bot shows it in the footer of the
 embed (`Daemon task #123`) and follows the state via `status` for up to 120 s.
 
+### Plugin endpoints (`discordconfig`)
+
+| Method and route | Auth | Returns / purpose |
+|---|---|---|
+| `GET /api/plugins/discordconfig/config` | PAT | The config bundle: `schemaVersion`, `revision`, `seeded`, `minBotVersion`, `sections` (`servers`, `guilds`, `commands`, `event`, `notices`), `overrides` (`feeds`, `locales`), `discord` |
+| `POST /api/plugins/discordconfig/bot/ping` | PAT + `X-Bot-Token` | Presence heartbeat: version, app id, guilds/channels/roles, latency, `appliedRevision` |
+| `GET /api/plugins/discordconfig/bot/inbox?after=<id>` | PAT + `X-Bot-Token` | Queued panel actions (`send_message`, `sync_now`, `reregister_commands`) |
+| `POST /api/plugins/discordconfig/bot/ack` | PAT + `X-Bot-Token` | Acknowledge an action (`{ id, ok, error, result }`) |
+| `POST /api/plugins/discordconfig/bot/overrides` | PAT + `X-Bot-Token` | Set/clear one runtime override (`{ kind: "feeds" \| "locales", key, value }`) |
+| `GET /api/plugins/{pluginId}/notices` | PAT | Notices published by other plugins (e.g. Idle Auto-Stop): `{ items: [ { id, kind, at, server_id, channel_id, ... } ] }`. Returns an empty list when the plugin is absent or the id is invalid |
+
 ## Why there are no webhooks
 
 GameAP v4 does not expose webhooks (0 matches in the panel code). The WASM plugin events
 cover `SERVER_POST_START`, `SERVER_POST_STOP`, `SERVER_POST_RESTART`, daemon tasks, nodes and
 users, but there is **no** player join/leave event. That is why join/leave detection lives in
-the bot, with polling of `rcon/players` (see [feed.md](feed.md)).
+the bot, with polling of `rcon/players` (or reading a mounted log; see [feed.md](feed.md)).
 
-If a player webhook ever appears, the entry point to change is the `src/watcher.js` loop: the
-diff/fan-out logic is already separated into `src/state.js` and `src/embeds.js`.
+The plugin's own notice route (`GET /api/plugins/<id>/notices`) is a pull contract, not a webhook:
+the bot polls it for each enabled source in the `notices` section. If a player webhook ever appears,
+the entry point to change is the `src/watcher.js` loop: the diff/fan-out logic is already separated
+into `src/state.js` and `src/embeds.js`.
 
 ## Error handling in the client
 
@@ -68,6 +86,9 @@ diff/fan-out logic is already separated into `src/state.js` and `src/embeds.js`.
   (`RCON failed: 422 ...`) and in the logs (`no player data (500) ...`).
 - The watcher treats any failure as `unknown` (silent) and only queries `status` to
   distinguish "it is stopped" from "the panel/RCON failed".
+- `pluginNotices()` swallows panel/network errors and returns `[]`, so a missing notices plugin is
+  not an error. `pluginConfig()` errors are handled by `config-source.js` (keeps the last config and
+  retries on the next poll).
 
 ## How to test the API by hand
 
@@ -80,6 +101,9 @@ curl -s http://127.0.0.1:8025/api/servers/8/rcon/players -H "Authorization: Bear
 curl -s -X POST http://127.0.0.1:8025/api/servers/8/rcon \
   -H "Authorization: Bearer ***" -H 'Content-Type: application/json' \
   -d '{"command":"list"}'
+
+# the config bundle the bot polls
+curl -s http://127.0.0.1:8025/api/plugins/discordconfig/config -H "Authorization: Bearer ***"
 ```
 
 References: official documentation <https://docs.gameap.com/> and the panel's OpenAPI
