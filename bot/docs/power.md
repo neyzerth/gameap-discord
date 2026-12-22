@@ -1,5 +1,3 @@
-**English** · [Español](es/power.md)
-
 # Power outages (UPS via NUT)
 
 When the mains fail, the bot can warn the players in game and in Discord **before** the host runs

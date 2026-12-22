@@ -1,5 +1,3 @@
-**English** · [Español](es/gameap-api.md)
-
 # The GameAP API the bot uses
 
 All traffic goes over HTTP to the panel. The bot does **not** talk to the daemon or to the game

@@ -1,5 +1,3 @@
-**English** · [Español](es/feed.md)
-
 # The join and leave feed
 
 The feed is the only part of the bot that does **not** respond to a command: a background cycle watches the player list and publishes what changed.

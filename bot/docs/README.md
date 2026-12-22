@@ -1,12 +1,7 @@
-**English** · [Español](es/README.md)
-
 # Documentation — GameAP Discord bot
 
 Discord bot that controls the game servers of a **GameAP** panel and posts a message in a separate
 channel whenever a player joins or leaves.
-
-This English tree is the **source of truth**. A Spanish mirror of every document lives in
-[`docs/es/`](es/README.md); if the two ever disagree, the English one wins.
 
 > Every diagram is **Mermaid**. They render on GitHub/GitLab/Forgejo, in VS Code (Markdown Preview
 > Mermaid extension) and in Obsidian. Discord does **not** render them: these are repo docs.

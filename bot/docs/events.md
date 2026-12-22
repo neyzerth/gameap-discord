@@ -1,5 +1,3 @@
-**English** · [Español](es/events.md)
-
 # Scheduled messages (events)
 
 Some things the bot says are not a reaction to anything: an in-game event starting, a date, a tease

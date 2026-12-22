@@ -1,5 +1,3 @@
-**English** · [Español](es/custom-commands.md)
-
 # Config commands (RCON shortcuts)
 
 `config/commands.json` adds slash commands **per guild** that send one RCON command each: instead of

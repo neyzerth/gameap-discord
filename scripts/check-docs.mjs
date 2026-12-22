@@ -1,27 +1,39 @@
 #!/usr/bin/env node
-// Documentation guard for a bilingual repo: English is the primary language in
-// docs/, Spanish is the mirror in docs/es/. Catches the three failure modes that
-// silently rot translated docs: a missing counterpart, a broken relative link or
-// anchor, and a diagram that only exists in one language.
+// Documentation guard for the repository (English-only docs):
+//   - every markdown file under docs/ and bot/docs/ (plus the READMEs) has valid
+//     relative links and anchors;
+//   - no doc or source line matches a local pattern in .docs-leaks.
 //
-//   npm run check:docs
+//   npm run check:docs   (from bot/ or the repo root)
 
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const EN_DIR = join(ROOT, 'docs');
-const ES_DIR = join(ROOT, 'docs', 'es');
+const DOC_TREES = [join(ROOT, 'docs'), join(ROOT, 'bot', 'docs')];
+const READMES = [join(ROOT, 'README.md'), join(ROOT, 'bot', 'README.md'), join(ROOT, 'plugin', 'README.md')];
 const problems = [];
 const notes = [];
 
 const read = (p) => readFileSync(p, 'utf8');
-const md = (dir) => readdirSync(dir).filter((f) => f.endsWith('.md')).sort();
-const fenceCount = (text, lang) => (text.match(new RegExp('^```' + lang, 'gm')) ?? []).length;
+
+function markdownFiles(dir) {
+  if (!existsSync(dir)) {
+    problems.push(`${relative(ROOT, dir)}: missing directory`);
+    return [];
+  }
+  const files = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) files.push(...markdownFiles(full));
+    else if (entry.name.endsWith('.md')) files.push(full);
+  }
+  return files.sort();
+}
 
 // GitHub's heading slug: strip markdown/inline code/punctuation, lowercase,
-// spaces to hyphens. Accents are kept on purpose (the existing ES anchors rely on it).
+// spaces to hyphens. Accents are kept on purpose.
 function slug(heading) {
   return heading
     .replace(/`([^`]*)`/g, '$1')
@@ -64,13 +76,6 @@ function checkLinks(file) {
   }
 }
 
-function checkSwitcher(file, expected) {
-  const first = read(file).split('\n')[0].trim();
-  if (first !== expected) {
-    problems.push(`${relative(ROOT, file)}: first line must be exactly "${expected}" (found "${first}")`);
-  }
-}
-
 // Internal details that must not reach the public repo.
 //
 // The strings depend on your machine (guild ids, host paths, real server
@@ -105,59 +110,25 @@ function checkLeaks(files) {
   }
 }
 
-// ---- language parity -------------------------------------------------------
+// ---- collect, check links, leaks -------------------------------------------
 
-const en = md(EN_DIR);
-const es = md(ES_DIR);
-for (const f of en) if (!es.includes(f)) problems.push(`docs/${f} has no Spanish mirror (docs/es/${f})`);
-for (const f of es) if (!en.includes(f)) problems.push(`docs/es/${f} has no English file (docs/${f})`);
-notes.push(`docs/: ${en.length} files · docs/es/: ${es.length} files`);
-
-// Docs must stay structurally parallel: a dropped section or table row in one
-// language is the main way a translation silently loses information.
-const countHeadings = (t) => (t.match(/^#{1,6}\s/gm) ?? []).length;
-const countRows = (t) => (t.match(/^\|/gm) ?? []).length;
-
-for (const f of en) {
-  const a = read(join(EN_DIR, f));
-  const b = existsSync(join(ES_DIR, f)) ? read(join(ES_DIR, f)) : '';
-  if (countHeadings(a) !== countHeadings(b)) {
-    problems.push(`docs/${f}: heading count differs en=${countHeadings(a)} es=${countHeadings(b)}`);
-  }
-  if (countRows(a) !== countRows(b)) {
-    notes.push(`docs/${f}: table rows en=${countRows(a)} es=${countRows(b)} (review manually)`);
-  }
-  for (const lang of ['mermaid', 'json', 'bash']) {
-    const [ca, cb] = [fenceCount(a, lang), fenceCount(b, lang)];
-    if (ca !== cb) notes.push(`docs/${f}: ${lang} blocks en=${ca} es=${cb} (review manually)`);
-  }
+const docs = [...new Set([...DOC_TREES.flatMap(markdownFiles), ...READMES.filter(existsSync)])];
+for (const dir of DOC_TREES) {
+  const count = docs.filter((f) => f.startsWith(dir + '/')).length;
+  if (count) notes.push(`${relative(ROOT, dir)}/: ${count} markdown files`);
 }
-
-// ---- switchers, links, leaks ----------------------------------------------
-
-checkSwitcher(join(ROOT, 'README.md'), '**English** · [Español](README.es.md)');
-checkSwitcher(join(ROOT, 'README.es.md'), '[English](README.md) · **Español**');
-for (const f of en) {
-  checkSwitcher(join(EN_DIR, f), `**English** · [Español](es/${f})`);
-  if (es.includes(f)) checkSwitcher(join(ES_DIR, f), `[English](../${f}) · **Español**`);
-}
-
-const all = [
-  join(ROOT, 'README.md'),
-  join(ROOT, 'README.es.md'),
-  ...en.map((f) => join(EN_DIR, f)),
-  ...es.map((f) => join(ES_DIR, f)),
-  ...['servers.example.json', 'guilds.example.json', 'power.example.json'].map((f) => join(ROOT, 'config', f)),
-].filter(existsSync);
-
-all.forEach(checkLinks);
+docs.forEach(checkLinks);
 
 // Leak check also covers the code: /help examples and test fixtures live there.
 const codeFiles = [
-  ...readdirSync(join(ROOT, 'src')).filter((f) => f.endsWith('.js')).map((f) => join(ROOT, 'src', f)),
-  ...readdirSync(join(ROOT, 'src', 'commands')).map((f) => join(ROOT, 'src', 'commands', f)),
+  ...readdirSync(join(ROOT, 'bot', 'src')).filter((f) => f.endsWith('.js')).map((f) => join(ROOT, 'bot', 'src', f)),
+  ...readdirSync(join(ROOT, 'bot', 'src', 'commands')).map((f) => join(ROOT, 'bot', 'src', 'commands', f)),
+  ...readdirSync(join(ROOT, 'plugin')).filter((f) => f.endsWith('.go')).map((f) => join(ROOT, 'plugin', f)),
+  ...readdirSync(join(ROOT, 'plugin', 'frontend', 'src'))
+    .filter((f) => /\.(js|ts|vue)$/.test(f))
+    .map((f) => join(ROOT, 'plugin', 'frontend', 'src', f)),
 ];
-checkLeaks([...all, ...codeFiles]);
+checkLeaks([...docs, ...codeFiles]);
 
 // ---- report ----------------------------------------------------------------
 
@@ -171,4 +142,4 @@ if (problems.length) {
   for (const p of problems) console.error(`  - ${p}`);
   process.exit(1);
 }
-console.log(`\nok: ${all.length} files checked (links, anchors, switchers, language parity)`);
+console.log(`\nok: ${docs.length} markdown files checked (links, anchors)`);

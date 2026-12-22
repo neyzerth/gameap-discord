@@ -2,10 +2,12 @@ import './styles.css'
 import SettingsPage from './SettingsPage.vue'
 import ServerDiscordTab from './ServerDiscordTab.vue'
 
+declare const __APP_VERSION__: string
+
 export const discordBotConfigPlugin = {
     id: 'discordconfig',
     name: 'Discord Bot Config',
-    version: '0.2.0',
+    version: __APP_VERSION__,
     apiVersion: '1.0',
     description: 'Source of truth for the GameAP Discord bot configuration: servers, guilds, custom commands, power/event features and the bot runtime overrides. The bot polls this configuration with its PAT.',
     author: 'neyzerth',

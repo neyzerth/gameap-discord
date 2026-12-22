@@ -1,5 +1,3 @@
-**English** · [Español](README.es.md)
-
 # GameAP Discord bot
 
 Control the game servers of a [GameAP](https://docs.gameap.com/) panel from Discord: start, stop and
@@ -89,8 +87,7 @@ clears the override. Adding a language is a JSON catalog plus a deploy — see
 
 ## Documentation
 
-Full docs live in [`docs/`](docs/README.md) (English, the source of truth) and are mirrored in
-[`docs/es/`](docs/es/README.md).
+Full docs live in [`docs/`](docs/README.md).
 
 | Document | Read it to learn… |
 |---|---|

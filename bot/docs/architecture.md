@@ -1,5 +1,3 @@
-**English** · [Español](es/architecture.md)
-
 # Architecture
 
 ## Pieces

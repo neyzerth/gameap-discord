@@ -1,5 +1,3 @@
-**English** · [Español](es/autostop.md)
-
 # Idle auto-stop (`/autostop`)
 
 If nobody plays for **X hours**, the bot stops the game server on its own and announces it in the feed. Everything

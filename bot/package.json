@@ -1,6 +1,6 @@
 {
   "name": "gameap-discord-bot",
-  "version": "0.1.0",
+  "version": "1.0.0-dev",
   "private": true,
   "description": "Discord bot for GameAP: start, stop and restart game servers, run RCON commands and announce player joins and leaves.",
   "license": "MIT",
@@ -25,7 +25,8 @@
     "deploy": "node --env-file=.env src/deploy-commands.js",
     "check:permissions": "node --env-file=.env src/check-permissions.js",
     "test": "node --test src/*.test.js src/i18n/*.test.js",
-    "check:docs": "node scripts/check-docs.mjs"
+    "check:docs": "node ../scripts/check-docs.mjs",
+    "check:version": "node ../scripts/check-version.mjs"
   },
   "dependencies": {
     "discord.js": "^14.16.3"

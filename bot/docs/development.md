@@ -1,5 +1,3 @@
-**English** · [Español](es/development.md)
-
 # Development
 
 ## Requirements
@@ -103,8 +101,7 @@ Conventions:
 
 - One command per file; export `data`, `execute`, `help` and, when applicable, `autocomplete`.
 - User-facing text is **localized**: descriptions and options come from the catalogs (English
-  base + `es-MX`, picked per guild — see [i18n.md](i18n.md)); docs are bilingual — English first
-  in `docs/`, Spanish mirror in `docs/es/`, with the root `README.md` / `README.es.md` pair.
+  base + `es-MX`, picked per guild — see [i18n.md](i18n.md)). Documentation is written in English.
 - User errors with `MessageFlags.Ephemeral` when they're only for the invoker; result embeds are public.
 - Information commands don't use `guardOperator`; control commands do.
 - Commands use `setContexts(InteractionContextType.Guild)`: no DMs.

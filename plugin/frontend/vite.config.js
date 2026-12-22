@@ -1,4 +1,10 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { createPluginConfig } from '@gameap/plugin-sdk/vite'
+
+// One version for the whole repository: the root VERSION file feeds the wasm
+// (plugin/Makefile -ldflags) and the frontend bundle (define below).
+const VERSION = readFileSync(resolve(import.meta.dirname, '../../VERSION'), 'utf8').trim()
 
 // GameAP concatenates every plugin frontend bundle into one /plugins.js module.
 // Rollup leaves minified top-level bindings (w, A, L, ...) that collide with the
@@ -49,5 +55,6 @@ const config = createPluginConfig({
   outDir: 'dist',
 })
 config.plugins = [...(config.plugins || []), wrapForConcatenation]
+config.define = { ...(config.define || {}), __APP_VERSION__: JSON.stringify(VERSION) }
 
 export default config

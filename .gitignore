@@ -1,14 +1,23 @@
+# Secrets and local state (never commit)
 .env
+.env.*
+!.env.example
+!.env.*.example
 data/
+.docs-leaks
+
+# Dependencies / build output
 node_modules/
 npm-debug.log*
+plugin/.deps/
+plugin/dist/
+plugin/frontend/dist/
+plugin/frontend/node_modules/
+*.wasm
 
-# Real configuration is local: the repo only ships the *.example.json templates.
-config/servers.json
-config/guilds.json
-config/commands.json
-config/power.json
-config/event.json
-
-# Machine-specific patterns for the leak check of `npm run check:docs`.
-.docs-leaks
+# Legacy local bot config (removed from the bot in 1.0; kept ignored while migrating)
+bot/config/servers.json
+bot/config/guilds.json
+bot/config/commands.json
+bot/config/power.json
+bot/config/event.json

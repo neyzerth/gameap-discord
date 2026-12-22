@@ -1,11 +1,13 @@
 # The plugin SDK lives inside the panel repository and is not published as a
 # versioned Go module, so the build points `replace` at a local checkout.
 GAMEAP_REPO    ?= https://github.com/gameap/gameap.git
-GAMEAP_VERSION ?= main
+GAMEAP_VERSION ?= v4.5.11
 DEPS           := .deps/gameap
 WASM           := dist/discordconfig.wasm
 GO             ?= go
 NPM            ?= npm
+# Single source of truth for the version shared by the plugin and the bot.
+VERSION        := $(shell cat ../VERSION 2>/dev/null || echo dev)
 
 .PHONY: deps test vet frontend build inspect clean
 
@@ -24,7 +26,7 @@ frontend:
 build: deps frontend
 	@mkdir -p dist
 	GOOS=wasip1 GOARCH=wasm CGO_ENABLED=0 $(GO) build -buildmode=c-shared -trimpath \
-		-ldflags="-s -w" -o $(WASM) .
+		-ldflags="-s -w -X main.version=$(VERSION)" -o $(WASM) .
 	@ls -lh $(WASM)
 
 inspect:

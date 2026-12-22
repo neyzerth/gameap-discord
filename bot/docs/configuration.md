@@ -1,5 +1,3 @@
-**English** · [Español](es/configuration.md)
-
 # Configuration
 
 Eight JSON config/state files and a `.env`. Inside

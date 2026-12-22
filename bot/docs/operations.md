@@ -1,5 +1,3 @@
-**English** · [Español](es/operations.md)
-
 # Operation
 
 Bot runbook: deploy, update, rotate credentials, and diagnose. Everything runs from

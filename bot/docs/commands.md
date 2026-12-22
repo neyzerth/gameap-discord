@@ -1,5 +1,3 @@
-**English** · [Español](es/commands.md)
-
 # Commands
 
 The 11 commands are registered **globally** (a single source, see

@@ -17,6 +17,10 @@ func main() {}
 // strPtr is the SDK convention for optional string fields.
 func strPtr(s string) *string { return &s }
 
+// version is set at build time from the repo VERSION file
+// (plugin/Makefile -> -ldflags "-X main.version=$(VERSION)").
+var version = "dev"
+
 var (
 	logger     *slog.Logger
 	storageSvc storage.StorageService
@@ -46,7 +50,7 @@ func (p *DiscordBotPlugin) GetInfo(
 	return &pluginproto.PluginInfo{
 		Id:          "discordconfig",
 		Name:        "Discord Bot Config",
-		Version:     "0.2.0",
+		Version:     version,
 		Description: "Source of truth for the GameAP Discord bot configuration: servers, guilds, custom commands, power/event features and the bot's runtime overrides. Edit everything from the panel; the bot polls the config with its PAT and reports its runtime overrides back through a bridge token.",
 		Author:      "neyzerth",
 		ApiVersion:  "1",
