@@ -13,19 +13,22 @@ flowchart TB
     CTRL["src/control.js<br/>guards + confirmación + seguimiento"]
     WATCH["src/watcher.js<br/>ciclo de polling"]
     CFG["src/config.js<br/>guilds + servidores"]
+    SRCCFG["src/config-source.js<br/>sincronía con el plugin + respaldo"]
+    OV["src/overrides.js<br/>escrituras de /feed · /autostop · /language"]
     STATE["src/state.js<br/>state.json y feeds.json"]
     GA["src/gameap.js<br/>cliente de la API del panel"]
     EMB["src/embeds.js<br/>embeds y fan-out"]
     I18N["src/i18n<br/>catálogos + t()"]
   end
 
-  PANEL["panel GameAP :8025"]
+  PANEL["panel GameAP :8025<br/>+ plugin discordbot"]
   DISC["Discord gateway + REST"]
   FILES["config/*.json (ro)<br/>data/*.json (rw)"]
 
   IDX --> REG --> CMD --> CTRL
   IDX --> WATCH
   CMD --> GA
+  CMD --> OV
   CTRL --> GA
   WATCH --> GA
   WATCH --> EMB
@@ -34,6 +37,11 @@ flowchart TB
   EMB --> I18N
   EMB --> DISC
   IDX --> DISC
+  IDX --> SRCCFG
+  SRCCFG --> GA
+  SRCCFG --> CFG
+  OV --> GA
+  OV --> STATE
   CFG --> FILES
   STATE --> FILES
   GA --> PANEL
@@ -50,7 +58,9 @@ Responsabilidades, en una línea cada una:
 | `src/control.js` | Lógica compartida de `/start`, `/stop`, `/restart`: guard, resolución del servidor, confirmación, seguimiento |
 | `src/permissions.js` | `isOperator(member, comando)`: el flag Administrator (salvo `adminBypass: false`), luego `commandRoles` del guild para ese comando, luego `operatorRoleIds`, luego todos |
 | `src/command-permissions.js` | **Puro**: la visibilidad del lado de Discord, los overrides que recibe un guild por comando con guard |
-| `src/config.js` | Resolución multi-guild: alias, servidores visibles, canal de feed, overrides de runtime |
+| `src/config.js` | Resolución multi-guild: alias, servidores visibles, canal de feed, overrides de runtime; recibe las secciones que sirve el plugin del panel |
+| `src/config-source.js` | Sondea el plugin `discordbot` del panel, valida el bundle, lo aplica al cambiar la revisión (recarga en caliente) y cae a los archivos locales; `BOT_CONFIG_AUTO_SEED` sube los archivos locales a un plugin vacío |
+| `src/overrides.js` | Persiste los overrides de `/feed`, `/autostop` y `/language` mediante el plugin del panel (token puente) con el archivo local de `data/` como espejo de respaldo |
 | `src/gameap.js` | Cliente HTTP del panel (timeout 15 s, error con `status`) |
 | `src/watcher.js` | Ciclo de polling de jugadores, decisión de anunciar o callar, y reloj de inactividad (auto-apagado) |
 | `src/autostop.js` | Lógica **pura** del auto-apagado: resolver config, acumular inactividad, evaluar warn/stop |
@@ -153,7 +163,10 @@ flowchart TD
 | **Config en JSON, no en base de datos** | Añadir un guild/canal es editar un archivo: sin migraciones ni UI. `data/` guarda lo mutable | SQLite/Postgres: complejidad injustificada para 2 guilds y 5 servidores |
 | **Fan-out por suscripción** | Un ciclo de polling por servidor, y el anuncio se replica a todos los guilds/canales suscritos: N canales no multiplican las llamadas al panel | Un ciclo por canal: N veces más carga sobre el panel |
 | **Estado en disco (baseline + unknown)** | Evita el spam de "todos se fueron" cuando el servidor está apagado o el bot reinicia | Estado en memoria: cada reinicio anunciaría un falso "todos salieron" |
-| **Auto-apagado en el mismo ciclo de polling** | El reloj de inactividad necesita exactamente los datos que el watcher ya trae (0 jugadores = inactividad); nada de cron ni procesos nuevos, y la lógica de tiempo vive aislada y testeable en `src/autostop.js` | Un cron/tarea programada aparte: duplicaría el polling y no sabría distinguir "0 jugadores" de "no pude consultar" |
+| **Auto-apagado en el mismo ciclo de polling** | El reloj de inactividad necesita exactamente el dato que el watcher ya trae (0 jugadores = inactividad); sin cron, sin procesos nuevos, y la lógica de tiempo vive aislada y testeable en `src/autostop.js` | Un cron/tarea aparte: duplicaría el sondeo y no podría distinguir "0 jugadores" de "no pude consultar" |
+| **El plugin del panel como fuente de configuración** | La config vive donde el operador ya está (el panel de GameAP): una página para servidores, guilds, comandos, energía/eventos y los overrides de ejecución, con recarga en caliente; sin ids ni rutas del host en archivos editados a mano | Editar JSON en el host y reiniciar: sin UI, fácil de equivocarse, y los archivos reales de todos modos no se versionan |
+| **Lectura con el PAT, escritura con token puente** | La ruta de lectura del plugin acepta el PAT del bot (`RequiresAuth` sin `AdminOnly`), así que no hay segunda credencial para leer; las escrituras van por `/bot/*` con un token que solo se ve en la página de admin del plugin | Una cookie de sesión del panel desde el contenedor: imposible, y una ruta solo-admin: los PAT se rechazan ahí |
+| **Los archivos locales como respaldo y arranque** | Una caída del panel o una instalación nueva no puede dejar al bot sin configuración: arranca desde `config/*.json` y pasa al plugin en cuanto responde | Quitar los archivos cuando el plugin exista: un reinicio del panel durante un reinicio del bot lo dejaría sin nada |
 
 ## Manejo de errores y concurrencia
 

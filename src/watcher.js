@@ -28,16 +28,18 @@ async function fillPlayers(state, serverId, st) {
 // A server with `logPath` reads its own log instead of asking for `rcon/players`:
 // no RCON traffic for the feed, and the console stops filling with
 // "Thread RCON Client ... started" (see docs/feed.md).
-const logSources = new Map();
+const logSources = new Map(); // serverId -> { path, source }
 
 function logPlayers(serverId, logPath) {
-  let source = logSources.get(serverId);
-  if (!source) {
-    source = createLogSource(logPath);
-    logSources.set(serverId, source);
+  let entry = logSources.get(serverId);
+  // The path can change at runtime (config edited from the panel): rebuild the
+  // source so the feed follows the new file instead of reading the old one.
+  if (!entry || entry.path !== logPath) {
+    entry = { path: logPath, source: createLogSource(logPath) };
+    logSources.set(serverId, entry);
     log.info(`server ${serverId}: player source = log ${logPath}`);
   }
-  return source.read();
+  return entry.source.read();
 }
 
 export function startWatcher(client) {

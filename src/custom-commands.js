@@ -46,6 +46,14 @@ export function __setCustomCommands(config) {
   runtime.clear();
 }
 
+// Runtime source (config-source.js): the commands section served by the panel
+// plugin replaces the file, and the built command cache is dropped so the next
+// lookup rebuilds from the new definitions.
+export function setCustomCommandsConfig(config) {
+  cache = config && typeof config === 'object' ? config : EMPTY;
+  runtime.clear();
+}
+
 export function loadCustomCommands() {
   if (cache) return cache;
   let text;
@@ -393,16 +401,29 @@ export function guildCommand(guildId, name, builtinNames = []) {
   return command;
 }
 
-// Registers each guild's own set at startup. PUT replaces that guild's command
-// set, which is exactly right here: the built-ins are global, so a guild set is
-// only these config commands (and a guild with none is left untouched).
+// Guilds where this process has PUT a config command set, so a later change
+// that removes every command from one of them also clears it in Discord.
+let registeredGuilds = new Set();
+
+// Tests: forget which guilds were registered.
+export function __resetRegisteredGuildsForTests() {
+  registeredGuilds = new Set();
+}
+
+// Registers each guild's own set. PUT replaces that guild's command set, which
+// is exactly right here: the built-ins are global, so a guild set is only these
+// config commands. A guild that used to have commands and no longer has any is
+// cleared with an empty set. Called at startup and again whenever the config
+// section changes (config-source.js).
 export async function registerGuildCommands({ rest, appId, builtinNames = [] }) {
   const cfg = loadCustomCommands();
+  const configured = cfg.guilds ?? {};
   const registered = [];
+  const guildIds = new Set([...Object.keys(configured), ...registeredGuilds]);
 
-  for (const [guildId, defs] of Object.entries(cfg.guilds ?? {})) {
+  for (const guildId of guildIds) {
     const bodies = [];
-    for (const [name, def] of Object.entries(defs ?? {})) {
+    for (const [name, def] of Object.entries(configured[guildId] ?? {})) {
       const problems = validateDefinition(name, def, builtinNames);
       if (problems.length) {
         log.error(`config/commands.json: /${name} in guild ${guildId} skipped — ${problems.join('; ')}`);
@@ -410,10 +431,22 @@ export async function registerGuildCommands({ rest, appId, builtinNames = [] }) 
       }
       bodies.push(buildData(name, def));
     }
-    if (!bodies.length) continue;
+
+    if (!bodies.length) {
+      if (!registeredGuilds.has(guildId)) continue;
+      try {
+        await rest.put(Routes.applicationGuildCommands(appId, guildId), { body: [] });
+        registeredGuilds.delete(guildId);
+        log.info(`cleared config commands in guild ${guildId}`);
+      } catch (err) {
+        log.warn(`config commands not cleared in guild ${guildId}: ${err.message}`);
+      }
+      continue;
+    }
 
     try {
       const result = await rest.put(Routes.applicationGuildCommands(appId, guildId), { body: bodies });
+      registeredGuilds.add(guildId);
       log.info(
         `registered ${result.length} config command(s) in guild ${guildId}: ${result
           .map((c) => `/${c.name}`)

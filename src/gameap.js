@@ -4,7 +4,7 @@
 const BASE = process.env.GAMEAP_API_URL ?? 'http://127.0.0.1:8025';
 const TOKEN = process.env.GAMEAP_TOKEN;
 
-async function api(path, { method = 'GET', body } = {}) {
+async function api(path, { method = 'GET', body, headers } = {}) {
   if (!TOKEN) throw new Error('GAMEAP_TOKEN is not configured');
 
   const res = await fetch(`${BASE}${path}`, {
@@ -12,6 +12,7 @@ async function api(path, { method = 'GET', body } = {}) {
     headers: {
       Authorization: `Bearer ${TOKEN}`,
       ...(body ? { 'Content-Type': 'application/json' } : {}),
+      ...(headers ?? {}),
     },
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(15000),
@@ -71,3 +72,22 @@ export async function playerNames(id) {
   const players = await rconPlayers(id);
   return (players ?? []).map((p) => String(p.name ?? '').trim()).filter(Boolean);
 }
+
+// --- Discord Bot Config plugin (source of truth for the bot configuration) ---
+// Read route: RequiresAuth without AdminOnly, so the PAT is enough. Write
+// routes additionally require the bridge token the panel plugin shows.
+export const pluginConfig = () => api('/api/plugins/discordbot/config');
+
+export const pluginBotOverride = ({ kind, key, value }, token) =>
+  api('/api/plugins/discordbot/bot/overrides', {
+    method: 'POST',
+    body: { kind, key, value },
+    headers: { 'X-Bot-Token': token },
+  });
+
+export const pluginBotImport = (payload, token) =>
+  api('/api/plugins/discordbot/bot/import', {
+    method: 'POST',
+    body: payload,
+    headers: { 'X-Bot-Token': token },
+  });

@@ -5,8 +5,8 @@
 
 import { SlashCommandBuilder, InteractionContextType, MessageFlags } from 'discord.js';
 import { guardOperator } from '../control.js';
-import { localeFor, localeSource, setLocaleOverrides } from '../config.js';
-import { loadLocales, saveLocales } from '../state.js';
+import { localeFor, localeSource } from '../config.js';
+import { writeOverride } from '../overrides.js';
 import { languageEmbed } from '../embeds.js';
 import { canonicalTag, isSupported, supportedTags, t } from '../i18n/index.js';
 import { localizeCommand, localizeOption } from '../i18n/commands.js';
@@ -63,11 +63,7 @@ export async function execute(interaction) {
     return;
   }
 
-  const overrides = loadLocales();
-  if (clear) delete overrides[String(guildId)];
-  else overrides[String(guildId)] = canonicalTag(requested);
-  saveLocales(overrides);
-  setLocaleOverrides(overrides);
+  await writeOverride('locales', String(guildId), clear ? null : canonicalTag(requested));
 
   // Ya con el override aplicado: la respuesta llega en el idioma nuevo.
   const effective = localeFor(guildId);

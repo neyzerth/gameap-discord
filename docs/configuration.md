@@ -28,6 +28,36 @@ cp config/servers.example.json config/servers.json
 cp config/guilds.example.json  config/guilds.json    # and edit the real alias/label/ids
 ```
 
+## Configuration source: the panel plugin
+
+The **Discord Bot Config** GameAP plugin (`discordbot`) is the **source of truth**: the `servers`,
+`guilds`, `commands`, `power` and `event` sections plus the runtime overrides live in the plugin's
+`gameap-storage` and are edited from its page in the panel (**Admin → Discord Bot**, and a
+**Discord** tab on every server page). The files in `config/` and `data/` remain the **bootstrap
+and fallback** while the plugin is not installed, not seeded or unreachable.
+
+The bot polls `GET /api/plugins/discordbot/config` with its PAT every `CONFIG_POLL_MS` (30 s) and
+applies a new revision **without restarting**: `servers`, `guilds` and the overrides are read live
+by the next watcher tick, a `commands` change re-registers the per-guild command sets in Discord,
+and `power`/`event` restart their loops. The runtime overrides (`/feed`, `/autostop`, `/language`)
+are persisted through `POST /api/plugins/discordbot/bot/overrides` with the bridge token shown on
+the plugin's **Bot access** tab (`BOT_CONFIG_TOKEN`); the local `data/*.json` file is written too as
+the fallback mirror.
+
+The startup log says which source is in charge: `config source: panel plugin (revision N)` or
+`config source: local files`. Seeding an empty plugin: start the bot once with `BOT_CONFIG_TOKEN`
+and `BOT_CONFIG_AUTO_SEED=true`; on the first poll it sees `seeded: false` and uploads the local
+`config/*.json` and overrides through `POST /api/plugins/discordbot/bot/import`. After that the
+plugin is in charge (the seed only happens while it has nothing stored).
+
+```mermaid
+flowchart LR
+  PAGE["Panel page<br/>Admin → Discord Bot"] --> PLG["discordbot plugin<br/>gameap-storage: bundle"]
+  BOT["gameap-bot"] -- "GET /config (PAT)<br/>every CONFIG_POLL_MS" --> PLG
+  BOT -- "POST /bot/overrides<br/>X-Bot-Token" --> PLG
+  FILES["config/*.json + data/*.json"] -. "fallback / seed" .-> BOT
+```
+
 ## Environment variables
 
 | Variable | Default | Purpose |
@@ -36,6 +66,9 @@ cp config/guilds.example.json  config/guilds.json    # and edit the real alias/l
 | `GAMEAP_TOKEN` | — | Panel PAT (required) |
 | `GAMEAP_API_URL` | `http://127.0.0.1:8025` | Panel API base URL |
 | `POLL_INTERVAL_MS` | `20000` | Watcher poll interval (20 s) |
+| `CONFIG_POLL_MS` | `30000` | How often the bot asks the panel plugin for a new configuration revision (`0` = off) |
+| `BOT_CONFIG_TOKEN` | — | Bridge token (plugin **Bot access** tab) required to persist runtime overrides through the panel |
+| `BOT_CONFIG_AUTO_SEED` | `false` | `true` = on the first poll, upload the local files and overrides to a plugin that has no configuration yet |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `DEFAULT_LOCALE` | `en` | Base language: `en` or `es-MX` (empty = `en`) |
 | `AUTOSTOP_DRY_RUN` | `false` | `true` = auto-shutdown only logs and announces what it would do, **does not** shut down (note: it is read when the container is created; `docker compose up -d` is needed) |
@@ -150,7 +183,9 @@ Short rule: **what you did with `/feed` beats the file**, and the file beats the
 
 ## `data/feeds.json`
 
-Written by `/feed`; don't edit it by hand except in an emergency.
+Written by `/feed`; don't edit it by hand except in an emergency. When the bot runs from the panel
+plugin the override lives in the plugin storage (shown on its **Overrides** tab); this file is the
+local mirror and the files-mode fallback.
 
 ```json
 {
@@ -205,10 +240,14 @@ guild falls back to the configured chain (`guilds.json` → `DEFAULT_LOCALE` →
 
 | Change | How it applies |
 |---|---|
+| Any section or override in the panel plugin | Next config poll (≤ `CONFIG_POLL_MS`), no restart |
 | `data/feeds.json` | Immediate (written by `/feed` and reloaded in memory) |
 | `data/locale.json` | Immediate (written by `/language` and reloaded in memory) |
-| `config/guilds.json` or `config/servers.json` | Restart the container: `docker compose restart` (config is read once and cached) |
+| `config/guilds.json` or `config/servers.json` (files mode) | Restart the container: `docker compose restart` (they are read once and cached) |
 | `.env` | `docker compose up -d` (recreates with the new variables) |
 | Commands (`src/commands/`) | `npm run deploy` (global registration) + `docker compose pull && docker compose up -d` |
 
-> `src/config.js` exposes `reloadConfig()`, but no runtime path calls it: hot reload was left out of scope on purpose (restarting takes a second and avoids half-applied states).
+> In plugin mode the local `config/*.json` files are only read when the panel plugin is unavailable
+> or unseeded. Hot reload comes from `src/config-source.js`: it fetches the bundle, validates it and
+> calls `applyBundle()`, which swaps the configuration and tells `index.js` what changed (commands
+> re-registration, power/event watcher restart).

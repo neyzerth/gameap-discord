@@ -13,19 +13,22 @@ flowchart TB
     CTRL["src/control.js<br/>guards + confirmation + tracking"]
     WATCH["src/watcher.js<br/>polling loop"]
     CFG["src/config.js<br/>guilds + game servers"]
+    SRCCFG["src/config-source.js<br/>panel plugin sync + fallback"]
+    OV["src/overrides.js<br/>/feed · /autostop · /language writes"]
     STATE["src/state.js<br/>state.json and feeds.json"]
     GA["src/gameap.js<br/>panel API client"]
     EMB["src/embeds.js<br/>embeds and fan-out"]
     I18N["src/i18n<br/>catalogs + t()"]
   end
 
-  PANEL["GameAP panel :8025"]
+  PANEL["GameAP panel :8025<br/>+ discordbot plugin"]
   DISC["Discord gateway + REST"]
   FILES["config/*.json (ro)<br/>data/*.json (rw)"]
 
   IDX --> REG --> CMD --> CTRL
   IDX --> WATCH
   CMD --> GA
+  CMD --> OV
   CTRL --> GA
   WATCH --> GA
   WATCH --> EMB
@@ -34,6 +37,11 @@ flowchart TB
   EMB --> I18N
   EMB --> DISC
   IDX --> DISC
+  IDX --> SRCCFG
+  SRCCFG --> GA
+  SRCCFG --> CFG
+  OV --> GA
+  OV --> STATE
   CFG --> FILES
   STATE --> FILES
   GA --> PANEL
@@ -50,7 +58,9 @@ Responsibilities, one line each:
 | `src/control.js` | Shared `/start`, `/stop`, `/restart` logic: guard, game server resolution, confirmation, tracking |
 | `src/permissions.js` | `isOperator(member, command)`: the Administrator flag (unless `adminBypass: false`), then the guild's `commandRoles` for that command, then `operatorRoleIds`, then everyone |
 | `src/command-permissions.js` | **Pure** Discord-side visibility: the permission overwrites a guild gets for a gated command |
-| `src/config.js` | Multi-guild resolution: aliases, visible game servers, feed channel, runtime overrides |
+| `src/config.js` | Multi-guild resolution: aliases, visible game servers, feed channel, runtime overrides; receives the sections served by the panel plugin |
+| `src/config-source.js` | Polls the panel plugin `discordbot`, validates the bundle, applies it on revision change (hot reload) and falls back to the local files; `BOT_CONFIG_AUTO_SEED` uploads the local files to an empty plugin |
+| `src/overrides.js` | Persists the runtime overrides written by `/feed`, `/autostop` and `/language` through the panel plugin (bridge token) with the local `data/` file as the fallback mirror |
 | `src/gameap.js` | HTTP panel client (15 s timeout, errors carry `status`) |
 | `src/watcher.js` | Player polling loop, announce-or-stay-quiet decision, and the inactivity clock (auto-stop) |
 | `src/autostop.js` | **Pure** auto-stop logic: resolve config, accumulate inactivity, evaluate warn/stop |
@@ -154,6 +164,9 @@ flowchart TD
 | **Subscription fan-out** | One polling loop per game server, and the announcement replicates to all subscribed guilds/channels: N channels do not multiply panel calls | One loop per channel: N times more load on the panel |
 | **State on disk (baseline + unknown)** | Avoids the "everyone left" spam when the game server is down or the bot restarts | In-memory state: every restart would announce a false "everyone left" |
 | **Auto-stop in the same polling loop** | The inactivity clock needs exactly the data the watcher already fetches (0 players = inactivity); no cron, no new processes, and the timing logic lives isolated and testable in `src/autostop.js` | A separate cron/scheduled task: would duplicate the polling and could not tell "0 players" from "couldn't query" |
+| **Panel plugin as the configuration source** | The configuration lives where the operator already is (the GameAP panel): one page for servers, guilds, commands, power/events and the runtime overrides, with hot reload; no ids or host paths in the files edited by hand | Editing JSON on the host and restarting: no UI, easy to typo, and the real files are not versioned anyway |
+| **Read with the PAT, write with a bridge token** | The plugin's read route accepts the bot's PAT (`RequiresAuth` without `AdminOnly`), so no second credential for reads; writes go through `/bot/*` guarded by a token shown only on the plugin's admin page | A panel session cookie from the container: impossible, and an admin-only route: PATs are rejected there |
+| **Local files as fallback and bootstrap** | A panel outage or a fresh install cannot leave the bot without configuration: it starts from `config/*.json` and switches to the plugin as soon as it answers | Files removed once the plugin exists: a panel restart during a bot restart would leave it with nothing |
 
 ## Error handling and concurrency
 

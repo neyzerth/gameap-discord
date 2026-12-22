@@ -6,7 +6,10 @@ import { loadCommands } from './registry.js';
 import { guildCommand, registerGuildCommands } from './custom-commands.js';
 import { resolveAppId } from './discord-app.js';
 import { save, loadFeeds, loadAutoStop, loadLocales, getState } from './state.js';
-import { setOverrides, setAutoStopOverrides, setLocaleOverrides, localeFor } from './config.js';
+import {
+  setOverrides, setAutoStopOverrides, setLocaleOverrides, localeFor, configSource,
+} from './config.js';
+import { syncConfig, startConfigPolling } from './config-source.js';
 import { t } from './i18n/index.js';
 import { log } from './logger.js';
 
@@ -26,8 +29,9 @@ async function main() {
 
   const client = new Client({ intents: [GatewayIntentBits.Guilds] });
   client.commands = await loadCommands();
-  // Config commands (config/commands.json) are per guild, so they are looked up
-  // by guild at dispatch time instead of living in the global map.
+  // Config commands (config/commands.json, or the commands section served by
+  // the panel plugin) are per guild, so they are looked up by guild at dispatch
+  // time instead of living in the global map.
   const builtinNames = [...client.commands.keys()];
   const resolveCommand = (guildId, name) =>
     client.commands.get(name) ?? guildCommand(guildId, name, builtinNames);
@@ -67,28 +71,68 @@ async function main() {
 
   // Events.ClientReady exists on current discord.js; fall back for older builds.
   const readyEvent = Events.ClientReady ?? 'ready';
-  client.once(readyEvent, () => {
+  client.once(readyEvent, async () => {
     log.info(`logged in as ${client.user.tag} — ${client.guilds.cache.size} guild(s)`);
+
+    // Configuration: the panel plugin `discordbot` is the source of truth; the
+    // local config/*.json files are the bootstrap and the fallback while the
+    // plugin is not installed, not seeded or unreachable.
+    const initial = await syncConfig({ initial: true });
+    if (configSource() === 'plugin') {
+      log.info(`config source: panel plugin (revision ${initial.revision})`);
+    } else {
+      // Files mode: the runtime overrides come from the local data/ files too.
+      setOverrides(loadFeeds());
+      setAutoStopOverrides(loadAutoStop());
+      setLocaleOverrides(loadLocales());
+      log.info(
+        `config source: local files${initial.error === 'unavailable' ? ' (panel plugin unreachable)' : ''}`,
+      );
+    }
+
     startWatcher(client);
-    // No-op unless config/power.json enables it (see docs/power.md).
-    startPowerWatch(client);
-    // No-op unless config/event.json enables it (see docs/events.md).
-    startEventWatch(client);
+    // No-op unless config enables it (panel plugin power section or config/power.json).
+    let powerHandle = startPowerWatch(client);
+    // No-op unless config enables it (panel plugin event section or config/event.json).
+    let eventHandle = startEventWatch(client);
 
     // Config commands are registered per guild, which is instant (no global
     // propagation) and keeps them scoped. Failure here must not stop the bot.
-    (async () => {
+    const appId = await resolveAppId(client.rest).catch((err) => {
+      log.warn(`config commands not registered: ${err.message}`);
+      return null;
+    });
+    const registerCommands = async () => {
+      if (!appId) return;
       try {
-        const appId = await resolveAppId(client.rest);
         await registerGuildCommands({ rest: client.rest, appId, builtinNames });
       } catch (err) {
         log.warn(`config commands not registered: ${err.message}`);
       }
-    })();
+    };
+    await registerCommands();
+
+    // Hot reload: a configuration saved in the panel is applied on the next
+    // poll, without restarting the container.
+    startConfigPolling(async (result) => {
+      const changed = Object.entries(result.changes ?? {})
+        .filter(([, moved]) => moved)
+        .map(([name]) => name);
+      log.info(`config applied from the panel (revision ${result.revision}): ${changed.join(', ') || 'no changes'}`);
+      if (result.changes?.commands) await registerCommands();
+      if (result.changes?.power) {
+        powerHandle?.stop?.();
+        powerHandle = startPowerWatch(client);
+      }
+      if (result.changes?.event) {
+        eventHandle?.stop?.();
+        eventHandle = startEventWatch(client);
+      }
+    });
   });
 
-  // Log what we can see the moment we are invited, so config/guilds.json can be
-  // filled with real ids instead of guessing.
+  // Log what we can see the moment we are invited, so the bot configuration can
+  // be filled with real ids instead of guessing.
   client.on(Events.GuildCreate, async (guild) => {
     try {
       let channels = guild.channels.cache;
@@ -99,7 +143,7 @@ async function main() {
         .map((c) => `#${c.name}(${c.id})`)
         .join(' ');
       log.info(`joined guild ${guild.name} (${guild.id}) — text channels: ${text}`);
-      log.info(`add "${guild.id}" to config/guilds.json (feedChannelId / servers), or run /feed <server> on in the target channel`);
+      log.info(`add guild "${guild.id}" in the Discord Bot Config page (or guilds.json), or run /feed <server> on in the target channel`);
     } catch (err) {
       log.warn(`joined guild ${guild?.id} but could not list its channels: ${err.message}`);
     }

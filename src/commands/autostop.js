@@ -1,7 +1,8 @@
 import { SlashCommandBuilder, InteractionContextType } from 'discord.js';
 import { autocompleteServers, guardOperator, resolveServerOption } from '../control.js';
-import { autoStopConfig, localeFor, setAutoStopOverrides } from '../config.js';
-import { getState, loadAutoStop, saveAutoStop } from '../state.js';
+import { autoStopConfig, localeFor } from '../config.js';
+import { writeOverride } from '../overrides.js';
+import { getState } from '../state.js';
 import { evaluateIdle } from '../autostop.js';
 import { autostopStatusEmbed } from '../embeds.js';
 import { localizeCommand, localizeOption } from '../i18n/commands.js';
@@ -62,19 +63,17 @@ export async function execute(interaction) {
     return;
   }
 
-  // Mismo patrón que /feed: el override vive en data/autostop.json, no en la config versionada.
-  const overrides = loadAutoStop();
+  // Mismo patrón que /feed: override de ejecución (panel plugin o archivo local).
+  const key = String(serverId);
   if (hours === 0) {
-    delete overrides[String(serverId)];
+    await writeOverride('autostop', key, null);
   } else {
     const base = autoStopConfig(serverId) ?? { hours: 2, warnMinutes: 15 };
-    overrides[String(serverId)] = {
+    await writeOverride('autostop', key, {
       hours: hours ?? base.hours,
       warnMinutes: warn ?? base.warnMinutes,
-    };
+    });
   }
-  saveAutoStop(overrides);
-  setAutoStopOverrides(overrides);
 
   await interaction.reply({ embeds: [statusView(serverId, interaction.guildId, locale)] });
 }

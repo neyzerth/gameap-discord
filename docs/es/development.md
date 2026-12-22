@@ -22,6 +22,8 @@ src/
   index.js           cliente discord.js, router de interacciones, guildCreate, shutdown
   registry.js        carga de src/commands/*.js + usageOf() para la ayuda
   config.js          resolución multi-guild (alias, visibilidad, feed, overrides)
+  config-source.js   sincronía con el plugin del panel, validación, recarga en caliente, respaldo, siembra
+  overrides.js       escrituras de /feed, /autostop y /language (plugin del panel + espejo local)
   permissions.js     isOperator(member, comando) desde commandRoles / operatorRoleIds (+ bypass de Administrator)
   command-permissions.js  overrides puros del lado de Discord para los comandos con guard
   check-permissions.js    auditoría solo lectura de los permisos por guild (npm run check:permissions)
@@ -135,6 +137,9 @@ completo.
 |---|---|
 | `state.test.js` | `diff()` (joins/leaves/baseline), round-trip de `state.json` y `feeds.json` |
 | `config.test.js` | resolución de alias, visibilidad por guild, precedencia de `feedTarget`, `pollTargets` |
+| `config-source.test.js` | validación del bundle, aplicación al cambiar la revisión, detección de cambios, respaldo sin sembrar/inválido/inalcanzable, siembra automática |
+| `overrides.test.js` | escrituras de `/feed`, `/autostop`, `/language`: modo archivos, modo plugin con token puente, respaldo local si falla la escritura |
+| `custom-commands-register.test.js` | registro por guild de comandos de config y limpieza de un guild cuyos comandos se quitaron |
 | `help.test.js` | que **todos** los comandos tengan ayuda y categoría, `usageOf()` por comando, que los embeds se construyan, y el autocompletado de `/help` |
 | `autostop.test.js` | resolución de config, acumulación/reinicio/congelado del reloj, warn/stop, formato de duración, contrato de `/autostop` y sus embeds |
 | `language.test.js` | contrato de `/language`: mostrar, cambiar, `auto` para limpiar, idioma desconocido, autocompletado |

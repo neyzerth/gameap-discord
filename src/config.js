@@ -18,6 +18,14 @@ const EVENT_FILE = () => process.env.EVENT_FILE ?? './config/event.json';
 let serversFile = null;
 let guildsFile = null;
 let overrides = {}; // runtime /feed toggles: { "<guildId>:<serverId>": true|false|{on, channelId} }
+// Where the base config comes from: 'files' (local config/*.json, the bootstrap
+// and the fallback) or 'plugin' (the panel plugin `discordbot`, the source of
+// truth; see config-source.js).
+let source = 'files';
+
+export function configSource() {
+  return source;
+}
 
 function ensure() {
   if (serversFile && guildsFile) return;
@@ -25,9 +33,17 @@ function ensure() {
   guildsFile = JSON.parse(readFileSync(GUILDS_FILE(), 'utf8'));
 }
 
+// Injects the servers/guilds sections served by the panel plugin.
+export function applyPluginSections({ servers, guilds } = {}) {
+  serversFile = servers && typeof servers === 'object' ? servers : {};
+  guildsFile = guilds && typeof guilds === 'object' ? guilds : { defaults: {}, guilds: {} };
+  source = 'plugin';
+}
+
 export function reloadConfig() {
   serversFile = null;
   guildsFile = null;
+  source = 'files';
   powerFile = null;
   powerSeen = false;
   eventFile = null;
@@ -56,6 +72,20 @@ let localeOverrides = {};
 
 export function setLocaleOverrides(next) {
   localeOverrides = next ?? {};
+}
+
+// Read access to the current override maps (overrides.js merges a new value
+// into them before persisting).
+export function currentFeeds() {
+  return overrides;
+}
+
+export function currentAutoStop() {
+  return autoStopOverrides;
+}
+
+export function currentLocales() {
+  return localeOverrides;
 }
 
 // Idioma efectivo de un guild: override de /language -> guild -> defaults ->
@@ -127,6 +157,12 @@ export function powerConfigRaw() {
   return readPowerFile();
 }
 
+// Injects the power section served by the panel plugin (null/{} = feature off).
+export function applyPluginPower(raw) {
+  powerFile = raw && typeof raw === 'object' ? raw : null;
+  powerSeen = true;
+}
+
 // Mensajes programados (config/event.json). Mismo patrón que power: el archivo es
 // opcional y sin él la función queda apagada.
 let eventFile = null;
@@ -151,6 +187,12 @@ export function eventConfig() {
 
 export function eventConfigRaw() {
   return readEventFile();
+}
+
+// Injects the event section served by the panel plugin (null/{} = feature off).
+export function applyPluginEvent(raw) {
+  eventFile = raw && typeof raw === 'object' ? raw : null;
+  eventSeen = true;
 }
 
 // A dónde van los avisos de un servidor dentro de un guild: el mapeo explícito de
