@@ -1,6 +1,6 @@
 import { SlashCommandBuilder, InteractionContextType } from 'discord.js';
-import { loadFeeds, saveFeeds } from '../state.js';
-import { localeFor, setOverrides } from '../config.js';
+import { localeFor } from '../config.js';
+import { writeOverride } from '../overrides.js';
 import { autocompleteServers, guardOperator, resolveServerOption } from '../control.js';
 import { t } from '../i18n/index.js';
 import { localizeCommand, localizeOption } from '../i18n/commands.js';
@@ -43,12 +43,10 @@ export async function execute(interaction) {
   const locale = localeFor(interaction.guildId);
   const state = interaction.options.getString('state');
   const key = `${interaction.guildId}:${serverId}`;
-  const feeds = loadFeeds();
 
-  // Runtime override, so the versioned config file stays untouched.
-  feeds[key] = state === 'on' ? { on: true, channelId: interaction.channelId } : { on: false };
-  saveFeeds(feeds);
-  setOverrides(feeds);
+  // Runtime override: stored in the panel plugin (or the local data/ file when
+  // the plugin is not available), never in the base config.
+  await writeOverride('feeds', key, state === 'on' ? { on: true, channelId: interaction.channelId } : { on: false });
 
   await interaction.reply(
     state === 'on'
