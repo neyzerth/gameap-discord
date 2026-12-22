@@ -4,29 +4,31 @@
     <p v-else-if="forbidden" class="dbc-hint">{{ t('admin_only') }}</p>
     <p v-else-if="loadError" class="dbc-error">{{ t('load_error') }}</p>
 
-    <div v-else class="dbc-card">
-      <div class="dbc-cardhead">
-        <strong>{{ t('tab_title') }} · {{ t('server_id_note') }} {{ serverId }}</strong>
-      </div>
-      <p class="dbc-hint" style="margin-bottom: 10px">{{ t('server_tab_hint') }}</p>
+    <GCard v-else :title="`${t('tab_title')} · #${serverId}`">
+      <p class="dbc-hint dbc-cardhint">{{ t('server_tab_hint') }}</p>
 
       <template v-if="!missing">
         <div class="dbc-row">
           <label class="dbc-field">
             <span>{{ t('alias') }}</span>
-            <input v-model.trim="form.alias" class="dbc-input" :aria-label="t('alias')" />
+            <GInput v-model:value="form.alias" size="small" :aria-label="t('alias')" />
           </label>
           <label class="dbc-field">
             <span>{{ t('label') }}</span>
-            <input v-model="form.label" class="dbc-input" :aria-label="t('label')" />
+            <GInput v-model:value="form.label" size="small" :aria-label="t('label')" />
           </label>
           <label class="dbc-field dbc-narrow">
             <span>{{ t('emoji') }}</span>
-            <input v-model="form.emoji" class="dbc-input" :aria-label="t('emoji')" />
+            <GInput v-model:value="form.emoji" size="small" :aria-label="t('emoji')" />
           </label>
           <label class="dbc-field">
             <span>{{ t('log_path') }}</span>
-            <input v-model.trim="form.logPath" class="dbc-input" placeholder="/gameap/<dir>/logs/latest.log" :aria-label="t('log_path')" />
+            <GInput
+              v-model:value="form.logPath"
+              size="small"
+              placeholder="/gameap/<dir>/logs/latest.log"
+              :aria-label="t('log_path')"
+            />
           </label>
           <label class="dbc-field dbc-narrow">
             <span>{{ t('autostop_hours') }}</span>
@@ -36,35 +38,37 @@
             <span>{{ t('autostop_warn') }}</span>
             <input v-model.number="form.warnMinutes" type="number" min="0" max="120" class="dbc-input" :aria-label="t('autostop_warn')" />
           </label>
-          <label class="dbc-check">
-            <input v-model="form.announce" type="checkbox" />
+          <label class="dbc-switch">
+            <GSwitch v-model:value="form.announce" size="small" />
             <span>{{ t('announce') }}</span>
           </label>
-          <label class="dbc-check">
-            <input v-model="form.pluginNotices" type="checkbox" />
+          <label class="dbc-switch">
+            <GSwitch v-model:value="form.pluginNotices" size="small" />
             <span>{{ t('plugin_notices') }}</span>
           </label>
         </div>
+        <p class="dbc-hint" style="margin-top: 8px">{{ t('autostop_hint') }}</p>
         <div class="dbc-actions" style="margin-top: 12px">
-          <button class="dbc-btn dbc-primary" @click="save">{{ t('save') }}</button>
-          <button class="dbc-btn dbc-danger" @click="removeEntry">{{ t('remove') }}</button>
+          <GButton color="green" size="small" @click="save">{{ t('save') }}</GButton>
+          <GButton color="red" size="small" @click="removeEntry">{{ t('remove') }}</GButton>
         </div>
       </template>
 
       <template v-else>
         <p class="dbc-hint">{{ t('server_missing') }}</p>
         <div class="dbc-actions" style="margin-top: 10px">
-          <button class="dbc-btn dbc-primary" @click="addEntry">{{ t('create_entry') }}</button>
+          <GButton color="green" size="small" @click="addEntry">{{ t('create_entry') }}</GButton>
         </div>
       </template>
 
       <p v-if="message" :class="['dbc-msg', messageKind === 'error' ? 'dbc-error' : 'dbc-ok']" style="margin-top: 10px">{{ message }}</p>
-    </div>
+    </GCard>
   </div>
 </template>
 
 <script setup>
 import { onMounted, reactive, ref, watch } from 'vue'
+import { GCard, GInput, GSwitch } from '@gameap/ui'
 import { getConfig, putSection } from './api.js'
 import { t } from './i18n.js'
 
@@ -135,14 +139,14 @@ async function currentServersSection() {
 function buildEntry(original = {}) {
   const entry = { ...original }
   for (const key of ['alias', 'label', 'emoji', 'logPath']) {
-    const value = form[key]
-    if (typeof value === 'string' && value.trim() !== '') entry[key] = value.trim()
+    const value = String(form[key] ?? '').trim()
+    if (value) entry[key] = value
     else delete entry[key]
   }
-  for (const key of ['announce', 'pluginNotices']) {
-    if (form[key] === true) entry[key] = true
-    else delete entry[key]
-  }
+  if (form.announce) entry.announce = true
+  else delete entry.announce
+  if (form.pluginNotices) entry.pluginNotices = true
+  else delete entry.pluginNotices
   const hours = Number(form.hours ?? 0)
   const warnMinutes = Number(form.warnMinutes ?? 15)
   if (Number.isFinite(hours) && hours > 0) {

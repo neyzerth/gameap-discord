@@ -181,6 +181,39 @@ func TestEventValidation(t *testing.T) {
 	}
 }
 
+func TestCommandsRejectEmptyTemplatesArray(t *testing.T) {
+	raw := `{"guilds":{"1":{"cmd":{"description":"d","templates":[]}}}}`
+	if err := ValidateSection(SectionCommands, json.RawMessage(raw)); err == nil {
+		t.Fatal("an empty templates array must be rejected (the bot requires at least one line)")
+	}
+}
+
+func TestDiscordMetaValidation(t *testing.T) {
+	valid := `{"guilds":{"111":{"name":"Cuervitos","channels":[{"id":"222","name":"minecraft-log"}],` +
+		`"roles":[{"id":"333","name":"mod"}]}}}`
+	if err := ValidateDiscordMeta(json.RawMessage(valid)); err != nil {
+		t.Fatalf("valid metadata rejected: %v", err)
+	}
+	if err := ValidateDiscordMeta(json.RawMessage(`{"guilds":{}}`)); err != nil {
+		t.Fatalf("empty metadata rejected: %v", err)
+	}
+	cases := map[string]string{
+		"not an object":          `[]`,
+		"guilds not object":      `{"guilds":[]}`,
+		"bad guild id":           `{"guilds":{"abc":{}}}`,
+		"channel id not numeric": `{"guilds":{"1":{"channels":[{"id":"x","name":"a"}]}}}`,
+		"channel without name":   `{"guilds":{"1":{"channels":[{"id":"2"}]}}}`,
+		"role without name":      `{"guilds":{"1":{"roles":[{"id":"3"}]}}}`,
+		"name too long":          `{"guilds":{"1":{"name":"` + strings.Repeat("a", 101) + `"}}}`,
+		"channels not array":     `{"guilds":{"1":{"channels":{}}}}`,
+	}
+	for name, raw := range cases {
+		if err := ValidateDiscordMeta(json.RawMessage(raw)); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+}
+
 func TestApplySectionBumpsRevisionOnlyOnChange(t *testing.T) {
 	b := NewBundle()
 	if err := b.ApplySection(SectionServers, json.RawMessage(sampleServers)); err != nil {

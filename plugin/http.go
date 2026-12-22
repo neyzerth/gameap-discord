@@ -19,6 +19,7 @@ import (
 const (
 	bundleKey      = "bundle"
 	bridgeTokenKey = "bridge/token"
+	discordMetaKey = "discord/meta"
 	botTokenHeader = "X-Bot-Token"
 )
 
@@ -82,6 +83,13 @@ func (p *DiscordBotPlugin) GetHTTPRoutes(
 				AdminOnly:    false,
 				Description:  "First-time seed of the configuration from the bot (bridge token required)",
 			},
+			{
+				Path:         "/bot/meta",
+				Methods:      []string{http.MethodPost},
+				RequiresAuth: true,
+				AdminOnly:    false,
+				Description:  "Discord guild/channel/role names reported by the bot (bridge token required)",
+			},
 		},
 	}, nil
 }
@@ -136,6 +144,14 @@ func (p *DiscordBotPlugin) HandleHTTPRequest(
 			return resp, nil
 		}
 		return p.handleImport(ctx, req.Body, true)
+	case "/bot/meta":
+		if req.Method != http.MethodPost {
+			return jsonError(http.StatusMethodNotAllowed, "method not allowed"), nil
+		}
+		if resp, ok := checkBotToken(ctx, req); !ok {
+			return resp, nil
+		}
+		return p.handlePutDiscordMeta(ctx, req.Body)
 	default:
 		return jsonError(http.StatusNotFound, "not found"), nil
 	}
@@ -159,13 +175,45 @@ type importRequest struct {
 
 // handleGetConfig returns the whole document. `seeded: false` tells the bot the
 // plugin has never been configured and that it should keep using its local
-// files as the source of truth.
+// files as the source of truth. `discord` carries the names the bot reported
+// (guilds, channels, roles) for the page; it is not part of the bundle.
 func (p *DiscordBotPlugin) handleGetConfig(ctx context.Context) (*pluginproto.HTTPResponse, error) {
 	bundle, err := loadBundle(ctx)
 	if err != nil {
 		return jsonError(http.StatusInternalServerError, "cannot read the configuration"), nil
 	}
-	return jsonResponse(http.StatusOK, bundle), nil
+	meta, err := loadDiscordMeta(ctx)
+	if err != nil {
+		meta = emptyDiscordMeta
+	}
+	return jsonResponse(http.StatusOK, configResponse{Bundle: bundle, Discord: meta}), nil
+}
+
+type configResponse struct {
+	Bundle
+	Discord json.RawMessage `json:"discord"`
+}
+
+func (p *DiscordBotPlugin) handlePutDiscordMeta(ctx context.Context, body []byte) (*pluginproto.HTTPResponse, error) {
+	raw := json.RawMessage(body)
+	if err := ValidateDiscordMeta(raw); err != nil {
+		return jsonError(http.StatusUnprocessableEntity, err.Error()), nil
+	}
+	if err := storageSet(ctx, discordMetaKey, compactJSON(raw)); err != nil {
+		return jsonError(http.StatusInternalServerError, "cannot save the discord metadata"), nil
+	}
+	return jsonResponse(http.StatusOK, map[string]bool{"ok": true}), nil
+}
+
+func loadDiscordMeta(ctx context.Context) (json.RawMessage, error) {
+	raw, found, err := storageGet(ctx, discordMetaKey)
+	if err != nil {
+		return emptyDiscordMeta, err
+	}
+	if !found || len(raw) == 0 {
+		return emptyDiscordMeta, nil
+	}
+	return json.RawMessage(raw), nil
 }
 
 func (p *DiscordBotPlugin) handlePutSection(ctx context.Context, body []byte) (*pluginproto.HTTPResponse, error) {

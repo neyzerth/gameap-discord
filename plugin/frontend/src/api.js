@@ -45,3 +45,30 @@ export function getBridge() {
 export function rotateBridge() {
   return request(`${BASE}/admin/bridge`, { method: 'POST', body: '{}' })
 }
+
+// Panel servers for the pickers (name + game). Uses the panel's own API with
+// the session token the page already has; no plugin permissions involved.
+// Returns [] on failure so the page can fall back to typing an id.
+export async function getPanelServers() {
+  try {
+    const out = []
+    let page = 1
+    let last = 1
+    do {
+      const data = await request(`/api/servers?page=${page}&per_page=100`)
+      for (const server of data?.data ?? []) {
+        out.push({
+          id: String(server.id),
+          name: String(server.name ?? `#${server.id}`),
+          game: String(server.game_id ?? server.game ?? ''),
+        })
+      }
+      last = Number(data?.last_page ?? 1)
+      page += 1
+    } while (page <= last && page <= 10)
+    return out.sort((a, b) => Number(a.id) - Number(b.id))
+  } catch (err) {
+    console.error('discordconfig: cannot list the panel servers', err)
+    return []
+  }
+}

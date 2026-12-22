@@ -5,7 +5,7 @@ import ServerDiscordTab from './ServerDiscordTab.vue'
 export const discordBotConfigPlugin = {
     id: 'discordconfig',
     name: 'Discord Bot Config',
-    version: '0.1.3',
+    version: '0.2.0',
     apiVersion: '1.0',
     description: 'Source of truth for the GameAP Discord bot configuration: servers, guilds, custom commands, power/event features and the bot runtime overrides. The bot polls this configuration with its PAT.',
     author: 'neyzerth',

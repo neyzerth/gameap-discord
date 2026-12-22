@@ -26,6 +26,116 @@ const (
 	OverrideLocales  = "locales"
 )
 
+// Discord metadata reported by the bot (names only; the page never talks to
+// Discord itself). Stored apart from the bundle so it does not bump its
+// revision: it changes nothing about the configuration.
+type discordMetaChannel struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type discordMetaRole struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type discordMetaGuild struct {
+	Name     string               `json:"name"`
+	Channels []discordMetaChannel `json:"channels"`
+	Roles    []discordMetaRole    `json:"roles"`
+}
+
+type discordMeta struct {
+	Guilds map[string]discordMetaGuild `json:"guilds"`
+}
+
+var emptyDiscordMeta = json.RawMessage(`{"guilds":{}}`)
+
+const (
+	maxMetaGuilds       = 200
+	maxMetaChannels     = 500
+	maxMetaRoles        = 500
+	maxDiscordMetaBytes = 512 * 1024
+)
+
+// ValidateDiscordMeta checks the shape and size of the bot-provided names.
+func ValidateDiscordMeta(raw json.RawMessage) error {
+	if len(raw) > maxDiscordMetaBytes {
+		return fmt.Errorf("discord metadata is too large (max %d bytes)", maxDiscordMetaBytes)
+	}
+	root, err := objectOf(raw, "discord metadata")
+	if err != nil {
+		return err
+	}
+	rawGuilds, ok := root["guilds"]
+	if !ok || isJSONNull(rawGuilds) {
+		return nil
+	}
+	guilds, err := objectOf(rawGuilds, "guilds")
+	if err != nil {
+		return err
+	}
+	if len(guilds) > maxMetaGuilds {
+		return fmt.Errorf("too many guilds in discord metadata (max %d)", maxMetaGuilds)
+	}
+	for gid, guildRaw := range guilds {
+		if !reDigits.MatchString(gid) {
+			return fmt.Errorf("discord metadata: %q is not a numeric guild id", gid)
+		}
+		guild, err := objectOf(guildRaw, "guild "+gid)
+		if err != nil {
+			return err
+		}
+		if v, ok := guild["name"]; ok {
+			name, err := stringOf(v, "guild "+gid+" name")
+			if err != nil {
+				return err
+			}
+			if len(name) > 100 {
+				return fmt.Errorf("guild %s name is longer than 100 characters", gid)
+			}
+		}
+		for _, field := range []string{"channels", "roles"} {
+			v, ok := guild[field]
+			if !ok || isJSONNull(v) {
+				continue
+			}
+			var items []json.RawMessage
+			if json.Unmarshal(v, &items) != nil {
+				return fmt.Errorf("guild %s %s must be an array", gid, field)
+			}
+			limit := maxMetaChannels
+			if field == "roles" {
+				limit = maxMetaRoles
+			}
+			if len(items) > limit {
+				return fmt.Errorf("guild %s has too many %s (max %d)", gid, field, limit)
+			}
+			for i, item := range items {
+				entry, err := objectOf(item, fmt.Sprintf("guild %s %s[%d]", gid, field, i))
+				if err != nil {
+					return err
+				}
+				id, err := stringOf(entry["id"], "id")
+				if err != nil {
+					return err
+				}
+				if !reDigits.MatchString(id) {
+					return fmt.Errorf("guild %s %s[%d].id (%q) must be a numeric id", gid, field, i, id)
+				}
+				name, err := stringOf(entry["name"], "name")
+				if err != nil {
+					return err
+				}
+				if len(name) > 100 {
+					return fmt.Errorf("guild %s %s[%d].name is longer than 100 characters", gid, field, i)
+				}
+			}
+		}
+	}
+	return nil
+}
+
 var (
 	sectionNames       = []string{SectionServers, SectionGuilds, SectionCommands, SectionPower, SectionEvent}
 	overrideNames      = []string{OverrideFeeds, OverrideAutostop, OverrideLocales}
@@ -592,6 +702,9 @@ func validateCommandTarget(raw json.RawMessage, where string) []string {
 				continue
 			}
 			templates = append(templates, s)
+		}
+		if len(items) == 0 {
+			problems = append(problems, where+": template (or templates) is required")
 		}
 	case hasTemplate:
 		s, err := stringOf(templateRaw, where+".template")
