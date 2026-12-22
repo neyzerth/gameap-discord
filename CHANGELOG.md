@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.2 — 2026-12-22
+
+- Fix (plugin page): the browser tab title showed the literal `@:title` because the panel assigns
+  `document.title` from the route meta without resolving `@:` translation references. The route meta
+  now carries a literal title and the page sets a localized `document.title` on mount.
+
 ## 1.0.1 — 2026-12-22
 
 - Fix: the panel → bot action inbox compared `expiresAt` (Unix seconds, as defined in

@@ -1104,6 +1104,9 @@ async function rotate() {
 }
 
 onMounted(async () => {
+  // The panel sets document.title straight from route meta (it does not resolve
+  // @:translation refs there), so the browser tab title is localized here.
+  document.title = t('title')
   const [servers] = await Promise.all([getPanelServers(), load(), loadStatus()])
   panelServers.value = servers
   statusTimer = window.setInterval(() => {
