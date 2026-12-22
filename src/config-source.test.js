@@ -10,7 +10,7 @@ import { join } from 'node:path';
 
 const {
   __resetConfigSourceForTests, __setConfigSourceDeps, appliedRevisionOf, applyBundle,
-  syncConfig, validateBundle,
+  publishDiscordMeta, syncConfig, validateBundle,
 } = await import('./config-source.js');
 const { __setCustomCommands } = await import('./custom-commands.js');
 const {
@@ -257,6 +257,63 @@ test('without BOT_CONFIG_TOKEN the seed is refused and local files stay in charg
     assert.equal(configSource(), 'files');
   } finally {
     delete process.env.BOT_CONFIG_AUTO_SEED;
+  }
+});
+
+test('publishDiscordMeta reports guild, channel and role names with the bridge token', async () => {
+  __resetConfigSourceForTests();
+  process.env.BOT_CONFIG_TOKEN = 'bridge-token';
+  const calls = [];
+  __setConfigSourceDeps({
+    publishMeta: async (payload, token) => {
+      calls.push({ payload, token });
+      return { ok: true };
+    },
+  });
+  const client = {
+    guilds: {
+      cache: {
+        values: () => [
+          {
+            id: '111',
+            name: 'Cuervitos',
+            channels: {
+              cache: {
+                values: () => [
+                  { id: '222', name: 'minecraft-log', isTextBased: () => true, isThread: () => false },
+                  { id: '223', name: 'vc', isTextBased: () => false, isThread: () => false },
+                ],
+              },
+            },
+            roles: {
+              cache: {
+                values: () => [
+                  { id: '111', name: '@everyone', managed: false },
+                  { id: '333', name: 'mod', managed: false },
+                  { id: '334', name: 'bot', managed: true },
+                ],
+              },
+            },
+          },
+        ],
+      },
+    },
+  };
+  try {
+    assert.equal(await publishDiscordMeta(client), true);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].token, 'bridge-token');
+    assert.deepEqual(calls[0].payload, {
+      guilds: {
+        111: {
+          name: 'Cuervitos',
+          channels: [{ id: '222', name: 'minecraft-log' }],
+          roles: [{ id: '333', name: 'mod' }],
+        },
+      },
+    });
+  } finally {
+    delete process.env.BOT_CONFIG_TOKEN;
   }
 });
 

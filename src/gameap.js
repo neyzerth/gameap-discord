@@ -91,3 +91,10 @@ export const pluginBotImport = (payload, token) =>
     body: payload,
     headers: { 'X-Bot-Token': token },
   });
+
+export const pluginBotMeta = (payload, token) =>
+  api('/api/plugins/discordconfig/bot/meta', {
+    method: 'POST',
+    body: payload,
+    headers: { 'X-Bot-Token': token },
+  });

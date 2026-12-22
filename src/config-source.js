@@ -12,7 +12,7 @@
 
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { pluginConfig, pluginBotImport } from './gameap.js';
+import { pluginConfig, pluginBotImport, pluginBotMeta } from './gameap.js';
 import {
   applyPluginEvent,
   applyPluginPower,
@@ -53,6 +53,7 @@ let seedAttempted = false;
 let deps = {
   fetchBundle: () => pluginConfig(),
   seed: (payload) => pluginBotImport(payload, BRIDGE_TOKEN()),
+  publishMeta: (payload, token) => pluginBotMeta(payload, token),
 };
 
 export function __setConfigSourceDeps(next) {
@@ -183,6 +184,33 @@ async function seedFromLocalFiles() {
     return true;
   } catch (err) {
     log.warn(`could not seed the panel plugin (${err.status ?? 'net'} ${err.message}); using local files`);
+    return false;
+  }
+}
+
+// Discord names (guilds, channels, roles) reported to the plugin so its page can
+// show them instead of raw ids. Best effort: a missing plugin or token is just
+// ignored — the page falls back to ids and the configuration is unaffected.
+export async function publishDiscordMeta(client) {
+  const token = BRIDGE_TOKEN();
+  if (!token) return false;
+  const guilds = {};
+  for (const guild of client?.guilds?.cache?.values?.() ?? []) {
+    const channels = [...(guild.channels?.cache?.values?.() ?? [])]
+      .filter((c) => c?.isTextBased?.() && !c?.isThread?.())
+      .map((c) => ({ id: String(c.id), name: String(c.name ?? '') }))
+      .slice(0, 500);
+    const roles = [...(guild.roles?.cache?.values?.() ?? [])]
+      .filter((r) => r && String(r.id) !== String(guild.id) && !r.managed)
+      .map((r) => ({ id: String(r.id), name: String(r.name ?? '') }))
+      .slice(0, 500);
+    guilds[String(guild.id)] = { name: String(guild.name ?? ''), channels, roles };
+  }
+  try {
+    await deps.publishMeta({ guilds }, token);
+    return true;
+  } catch (err) {
+    log.debug(`discord metadata not sent to the panel (${err.status ?? 'net'} ${err.message})`);
     return false;
   }
 }
