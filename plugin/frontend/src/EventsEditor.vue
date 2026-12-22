@@ -7,8 +7,8 @@
         <span>{{ t('enabled_feature') }}</span>
       </label>
       <label class="dbc-field dbc-narrow">
-        <span>{{ t('poll_ms') }}</span>
-        <input v-model.number="draft.pollMs" type="number" min="1000" class="dbc-input" :aria-label="t('poll_ms')" />
+        <span>{{ t('events_poll_ms') }}</span>
+        <input v-model.number="draft.pollMs" type="number" min="1000" class="dbc-input" :aria-label="t('events_poll_ms')" />
       </label>
       <label class="dbc-field dbc-narrow">
         <span>{{ t('grace_hours') }}</span>

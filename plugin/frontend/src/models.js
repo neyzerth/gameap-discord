@@ -299,22 +299,3 @@ export function buildGuildsSection(drafts, rawRoot = {}) {
   }
   return out
 }
-
-// --- power channels ---------------------------------------------------------------
-
-export function powerChannelsRows(channels) {
-  return Object.entries(channels ?? {}).map(([guildId, channelId]) => ({
-    guildId: String(guildId),
-    channelId: String(channelId),
-  }))
-}
-
-export function powerChannelsMap(rows) {
-  const out = {}
-  for (const row of rows ?? []) {
-    const guildId = String(row.guildId ?? '').trim()
-    const channelId = String(row.channelId ?? '').trim()
-    if (guildId && channelId) out[guildId] = channelId
-  }
-  return out
-}

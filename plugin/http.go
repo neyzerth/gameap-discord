@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -186,12 +187,13 @@ func (p *DiscordBotPlugin) handleGetConfig(ctx context.Context) (*pluginproto.HT
 	if err != nil {
 		meta = emptyDiscordMeta
 	}
-	return jsonResponse(http.StatusOK, configResponse{Bundle: bundle, Discord: meta}), nil
+	return jsonResponse(http.StatusOK, configResponse{Bundle: bundle, Discord: meta, MinBotVersion: MinBotVersion}), nil
 }
 
 type configResponse struct {
 	Bundle
-	Discord json.RawMessage `json:"discord"`
+	Discord       json.RawMessage `json:"discord"`
+	MinBotVersion string          `json:"minBotVersion"`
 }
 
 func (p *DiscordBotPlugin) handlePutDiscordMeta(ctx context.Context, body []byte) (*pluginproto.HTTPResponse, error) {
@@ -414,7 +416,15 @@ func loadBundle(ctx context.Context) (Bundle, error) {
 	if err := json.Unmarshal(raw, &bundle); err != nil {
 		return NewBundle(), errors.New("stored configuration is not valid JSON")
 	}
-	bundle.Normalize()
+	if bundle.MigrateLegacy() {
+		// Persist the cleaned document (and its bumped revision) once so the
+		// bot sees the migration. A failed save still serves the cleaned data.
+		if err := saveBundle(ctx, bundle); err != nil {
+			logger.Warn("cannot persist the migrated configuration", slog.String("error", err.Error()))
+		} else {
+			logger.Info("legacy configuration migrated (power/autostop removed)", slog.Int64("revision", bundle.Revision))
+		}
+	}
 	return bundle, nil
 }
 
