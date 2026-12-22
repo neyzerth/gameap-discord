@@ -1,21 +1,12 @@
-# La imagen se publica: nada de secretos ni de estado local dentro.
-# El compose monta ./config y ./data, y pasa .env con env_file, así que excluirlos
-# del contexto no cambia el runtime — evita que config/servers.json (ids reales),
-# config/guilds.json, .env y data/ acaben dentro de una imagen que cualquiera puede
-# bajar del registro.
+# The image is published: no secrets or local state may end up inside it.
+# .env and data/ are mounted/provided at runtime, never copied into the image.
 .env
 .env.*
 !.env.example
-config/servers.json
-config/guilds.json
-config/commands.json
-config/power.json
-config/event.json
 data/
 .docs-leaks
 
-# Ruido de build: no se copia nada de esto (el Dockerfile solo usa
-# package*.json, src y config), pero dejarlo fuera ahorra contexto y tiempo.
+# Build noise: the Dockerfile only uses package*.json and src.
 .git
 .gitignore
 .github
@@ -25,5 +16,4 @@ node_modules
 npm-debug.log*
 docs/
 README.md
-README.es.md
 LICENSE

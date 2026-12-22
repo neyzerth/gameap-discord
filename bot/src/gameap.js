@@ -56,12 +56,15 @@ export const rconCommand = (id, command) =>
 
 export const isActive = (status) => status?.processActive === true;
 
-// Avisos del plugin Idle Auto-Stop (GET /api/plugins/autostop/notices).
-// Ruta de solo lectura del plugin: el PAT del bot la alcanza sin ser admin.
-// Devuelve [] si el plugin no está instalado o el panel responde otra cosa.
-export async function pluginNotices() {
+// Avisos de otros plugins del panel (p. ej. Idle Auto-Stop):
+// GET /api/plugins/<pluginId>/notices — ruta de solo lectura alcanzable con el
+// PAT del bot sin ser admin. Devuelve [] si el plugin no está instalado, el id
+// no es válido o el panel responde otra cosa.
+export async function pluginNotices(pluginId) {
+  const id = String(pluginId ?? '');
+  if (!/^[a-z0-9_-]{1,64}$/.test(id)) return [];
   try {
-    const data = await api('/api/plugins/autostop/notices');
+    const data = await api(`/api/plugins/${id}/notices`);
     return Array.isArray(data?.items) ? data.items : [];
   } catch {
     return [];
@@ -85,15 +88,22 @@ export const pluginBotOverride = ({ kind, key, value }, token) =>
     headers: { 'X-Bot-Token': token },
   });
 
-export const pluginBotImport = (payload, token) =>
-  api('/api/plugins/discordconfig/bot/import', {
+// Presence heartbeat (contract/presence.example.json).
+export const botPing = (payload, token) =>
+  api('/api/plugins/discordconfig/bot/ping', {
     method: 'POST',
     body: payload,
     headers: { 'X-Bot-Token': token },
   });
 
-export const pluginBotMeta = (payload, token) =>
-  api('/api/plugins/discordconfig/bot/meta', {
+// Panel -> bot action queue.
+export const botInbox = (after, token) =>
+  api(`/api/plugins/discordconfig/bot/inbox?after=${encodeURIComponent(after)}`, {
+    headers: { 'X-Bot-Token': token },
+  });
+
+export const botAck = (payload, token) =>
+  api('/api/plugins/discordconfig/bot/ack', {
     method: 'POST',
     body: payload,
     headers: { 'X-Bot-Token': token },

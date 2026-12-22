@@ -6,11 +6,8 @@ import { join } from 'node:path';
 
 const dir = mkdtempSync(join(tmpdir(), 'gameap-bot-state-'));
 process.env.STATE_FILE = join(dir, 'state.json');
-process.env.FEEDS_STATE_FILE = join(dir, 'feeds.json');
-process.env.AUTOSTOP_FILE = join(dir, 'autostop.json');
 
-const { diff, load, save, loadFeeds, saveFeeds, loadAutoStop, saveAutoStop, getState, recordControl } =
-  await import('./state.js');
+const { diff, load, save, getState, __resetStateForTests, recordControl } = await import('./state.js');
 
 test('first poll is a silent baseline', () => {
   const result = diff(undefined, ['A', 'B']);
@@ -34,28 +31,23 @@ test('state round-trips through disk with the expected shape', () => {
   const state = load();
   assert.deepEqual(state.servers, {});
   assert.deepEqual(state.feeds, {});
+  assert.deepEqual(state.noticeCursors, {});
+  assert.equal(state.lastInboxId, 0);
 
   state.servers['8'] = { players: ['A'], initialized: true, unknown: false };
+  state.noticeCursors['autostop|8'] = 42;
+  state.lastInboxId = 7;
   save(state);
 
   const reloaded = load();
   assert.deepEqual(reloaded.servers['8'].players, ['A']);
   assert.equal(reloaded.servers['8'].initialized, true);
+  assert.equal(reloaded.noticeCursors['autostop|8'], 42);
+  assert.equal(reloaded.lastInboxId, 7);
 });
 
-test('feed overrides round-trip through disk', () => {
-  assert.deepEqual(loadFeeds(), {});
-  saveFeeds({ 'g1:8': { on: true, channelId: 'chan' } });
-  assert.deepEqual(loadFeeds(), { 'g1:8': { on: true, channelId: 'chan' } });
-});
-
-test('autostop overrides round-trip through disk', () => {
-  assert.deepEqual(loadAutoStop(), {});
-  saveAutoStop({ '8': { hours: 2, warnMinutes: 10 } });
-  assert.deepEqual(loadAutoStop(), { '8': { hours: 2, warnMinutes: 10 } });
-});
-
-test('getState memoizes: watcher and commands share one object', () => {
+test('getState memoizes: watcher, inbox and commands share one object', () => {
+  __resetStateForTests();
   const a = getState();
   const b = getState();
   assert.equal(a, b, 'mismo objeto en memoria');
@@ -63,7 +55,7 @@ test('getState memoizes: watcher and commands share one object', () => {
   assert.deepEqual(a.servers['8'].players, ['A']);
 });
 
-test('recordControl stamps the grace marker on the shared state', () => {
+test('recordControl stamps the last control marker on the shared state', () => {
   const st = recordControl('8', 'start', 1_700_000_000_000);
   assert.equal(st.lastControlAt, 1_700_000_000_000);
   assert.equal(st.lastControlAction, 'start');

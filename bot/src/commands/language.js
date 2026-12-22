@@ -1,6 +1,6 @@
 // /language: el idioma del bot en este Discord (por guild, no por usuario).
 //
-// El override vive en data/locale.json —igual que /feed y /autostop— para que la
+// El override se persiste en el plugin del panel vía /bot/overrides —igual que /feed— para que la
 // config del repo no se toque. 'auto' borra el override y vuelve a la config.
 
 import { SlashCommandBuilder, InteractionContextType, MessageFlags } from 'discord.js';

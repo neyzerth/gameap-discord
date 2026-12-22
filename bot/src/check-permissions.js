@@ -16,7 +16,7 @@
 //    for finer control)
 //
 // Reads work with the bot token, so this script reports, guild by guild and
-// command by command, what config/guilds.json asks for against what Discord
+// command by command, what the panel guilds section asks for against what Discord
 // reports, and exits non-zero on drift.
 
 import { REST, Routes } from 'discord.js';

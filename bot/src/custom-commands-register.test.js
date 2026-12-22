@@ -1,7 +1,6 @@
 // Per-guild registration of config commands: a guild's set is replaced on every
 // apply and cleared in Discord when its last command goes away (the panel can
 // edit the commands section while the bot is running).
-import './test-config.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
