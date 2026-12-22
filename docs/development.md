@@ -7,7 +7,8 @@
 | `plugin/` | GameAP panel plugin: Go WASM (`main.go`, `http.go`, `store.go`, …) and the Vue page (`plugin/frontend/`) |
 | `bot/` | Discord bot: Node 22 ESM (`src/`), tests, Dockerfile, example compose file |
 | `scripts/` | Repository guards: `check-docs.mjs` (docs links, anchors, leak patterns) and `check-version.mjs` |
-| `docs/` | Shared documentation (English) |
+| `docs/` | Shared documentation (English); [`docs/contracts.md`](contracts.md) covers the JSON contracts |
+| `contract/` | Versioned JSON contracts: config bundle, presence, action inbox and the plugin notices schema |
 | `bot/docs/` | Bot manual (English) |
 | `.github/workflows/ci.yml` | CI: bot tests + docs, plugin tests + build + inspect, image publish, GitHub release on tags |
 

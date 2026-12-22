@@ -19,6 +19,7 @@ has to reach the bot.
 ## Documentation
 
 - [Architecture](docs/architecture.md) — the two halves, the contracts between them, separate-server topology.
+- [Contracts](docs/contracts.md) — config bundle, presence, inbox and notices (`contract/`).
 - [Development](docs/development.md) — layout, tests, build and release.
 - [Bot manual](bot/docs/README.md) — commands, configuration, feed, events, i18n.
 - [Plugin README](plugin/README.md) — building and installing the panel plugin.

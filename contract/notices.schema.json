@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/neyzerth/gameap-discord/contract/notices.schema.json",
+  "title": "GameAP plugin notices feed (v1)",
+  "description": "Response of GET /api/plugins/<pluginId>/notices (auth: the bot's PAT, RequiresAuth without AdminOnly). The bot polls every source enabled in sections.notices.sources and keeps a cursor per (pluginId, target). Any panel plugin can publish notices with this shape.",
+  "type": "object",
+  "required": ["items"],
+  "properties": {
+    "items": {
+      "type": "array",
+      "description": "Newest last. Keep it short: the bot only needs the recent ones.",
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "required": ["id", "kind"],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Monotonic per plugin. The bot ignores ids at or below its cursor."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Rendered kinds: idle (warning), stopped (server stopped; Idle Auto-Stop fields idle_sec, minutes, idle_limit, dry_run), message (generic embed from the message object). Unknown kinds are skipped and logged."
+          },
+          "at": { "type": "integer", "description": "Unix seconds." },
+          "server_id": { "type": ["string", "integer"], "description": "Game server the notice is about. When present (and no channel_id), the notice goes to the feed channels of the guilds subscribed to that server with pluginNotices enabled." },
+          "channel_id": { "type": ["string", "null"], "description": "Explicit Discord channel destination; takes precedence over server_id routing." },
+          "idle_sec": { "type": "integer", "minimum": 0 },
+          "minutes": { "type": "integer", "minimum": 0 },
+          "idle_limit": { "type": "integer", "minimum": 0 },
+          "dry_run": { "type": "boolean" },
+          "message": {
+            "type": "object",
+            "description": "Payload for kind \"message\".",
+            "properties": {
+              "title": { "type": "string", "maxLength": 256 },
+              "text": { "type": "string", "maxLength": 4096 },
+              "color": { "type": ["string", "integer"], "description": "#rrggbb or an integer 0x000000-0xffffff." },
+              "url": { "type": "string" },
+              "fields": {
+                "type": "array",
+                "maxItems": 25,
+                "items": {
+                  "type": "object",
+                  "required": ["name", "value"],
+                  "properties": {
+                    "name": { "type": "string", "maxLength": 256 },
+                    "value": { "type": "string", "maxLength": 1024 },
+                    "inline": { "type": "boolean" }
+                  }
+                }
+              },
+              "footer": { "type": "string", "maxLength": 2048 }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -44,10 +44,9 @@ flowchart LR
 
 ## Contracts
 
-- **Config bundle** — `GET /api/plugins/discordconfig/config`: `schemaVersion`, `revision`, `seeded`, `sections` (`servers`, `guilds`, `commands`, `event`, `notices`), `overrides` (`feeds`, `locales`), plus read-only `presence` and `discord` derived from it.
-- **Presence** — `POST /api/plugins/discordconfig/bot/ping` (bridge token): version, application id, guilds with channels and roles, latency, applied revision. Stored under `presence`.
-- **Action inbox** — `POST /admin/actions` (admin) queues `send_message`, `sync_now` or `reregister_commands`; the bot drains it with `GET /bot/inbox` and acknowledges with `POST /bot/ack`.
-- **Notices from other plugins** — the bot polls `GET /api/plugins/<pluginId>/notices` (PAT) for every source enabled in `sections.notices.sources`. Each item has `id`, `kind`, `at`, optional `server_id` / `channel_id` and a payload. Kinds the bot renders: `idle`, `stopped` (Idle Auto-Stop) and `message` (generic).
+See [contracts.md](contracts.md) and the files in [`contract/`](../contract/README.md): the config
+bundle, presence, the action inbox and the notices schema are the only interfaces between the two
+halves.
 
 ## Separate servers
 

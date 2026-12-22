@@ -17,6 +17,7 @@ const (
 	SectionGuilds   = "guilds"
 	SectionCommands = "commands"
 	SectionEvent    = "event"
+	SectionNotices  = "notices"
 )
 
 const (
@@ -142,7 +143,7 @@ func ValidateDiscordMeta(raw json.RawMessage) error {
 }
 
 var (
-	sectionNames       = []string{SectionServers, SectionGuilds, SectionCommands, SectionEvent}
+	sectionNames       = []string{SectionServers, SectionGuilds, SectionCommands, SectionEvent, SectionNotices}
 	overrideNames      = []string{OverrideFeeds, OverrideLocales}
 	reDigits           = regexp.MustCompile(`^[0-9]+$`)
 	reName             = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
@@ -207,6 +208,10 @@ func (b *Bundle) MigrateLegacy() bool {
 			b.Sections[SectionServers] = next
 			changed = true
 		}
+	}
+	if _, ok := b.Sections[SectionNotices]; !ok {
+		b.Sections[SectionNotices] = DefaultNotices(b.Sections[SectionServers])
+		changed = true
 	}
 	if changed {
 		b.Revision++
@@ -480,6 +485,8 @@ func ValidateSection(name string, raw json.RawMessage) error {
 		return validateCommands(raw)
 	case SectionEvent:
 		return validateEvent(raw)
+	case SectionNotices:
+		return ValidateNotices(raw)
 	default:
 		return fmt.Errorf("unknown section %q", name)
 	}

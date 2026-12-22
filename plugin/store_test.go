@@ -44,6 +44,7 @@ func TestValidSectionsPass(t *testing.T) {
 	valid := map[string]string{
 		SectionServers: sampleServers, SectionGuilds: sampleGuilds,
 		SectionCommands: sampleCommands, SectionEvent: sampleEvent,
+		SectionNotices: `{"sources":{"autostop":{"enabled":true},"power-ups":{"enabled":false}}}`,
 	}
 	for name, raw := range valid {
 		if err := ValidateSection(name, json.RawMessage(raw)); err != nil {
@@ -53,7 +54,7 @@ func TestValidSectionsPass(t *testing.T) {
 }
 
 func TestEmptyObjectSectionsPass(t *testing.T) {
-	for _, name := range []string{SectionServers, SectionGuilds, SectionCommands, SectionEvent} {
+	for _, name := range []string{SectionServers, SectionGuilds, SectionCommands, SectionEvent, SectionNotices} {
 		if err := ValidateSection(name, json.RawMessage(`{}`)); err != nil {
 			t.Errorf("%s: empty object should be allowed: %v", name, err)
 		}
@@ -406,6 +407,71 @@ func TestSeedRejectsBadOverride(t *testing.T) {
 	}
 	if b.Seeded {
 		t.Fatal("a rejected seed must leave the bundle unseeded")
+	}
+}
+
+func TestNoticesSectionValidation(t *testing.T) {
+	valid := []string{
+		`{}`,
+		`{"sources":{}}`,
+		`{"sources":{"autostop":{"enabled":true},"power-ups":{"enabled":false},"nodash":{}}}`,
+	}
+	for _, raw := range valid {
+		if err := ValidateSection(SectionNotices, json.RawMessage(raw)); err != nil {
+			t.Errorf("%s should be accepted: %v", raw, err)
+		}
+	}
+	cases := map[string]string{
+		"unknown top-level key": `{"other":{}}`,
+		"sources not an object": `{"sources":[]}`,
+		"bad plugin id":         `{"sources":{"Bad Id!":{"enabled":true}}}`,
+		"entry not an object":   `{"sources":{"autostop":true}}`,
+		"enabled not bool":      `{"sources":{"autostop":{"enabled":"yes"}}}`,
+		"unknown source key":    `{"sources":{"autostop":{"enabled":true,"extra":1}}}`,
+	}
+	for name, raw := range cases {
+		if err := ValidateSection(SectionNotices, json.RawMessage(raw)); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+}
+
+func TestMigrationAddsNoticesDefault(t *testing.T) {
+	const withNotices = `{
+	  "revision": 2, "seeded": true,
+	  "sections": {"servers": {"9": {"alias": "cuervitos", "pluginNotices": true}},
+	    "guilds": {"defaults": {}, "guilds": {}}, "commands": {}, "event": {}},
+	  "overrides": {"feeds": {}, "locales": {}}
+	}`
+	var b Bundle
+	if err := json.Unmarshal([]byte(withNotices), &b); err != nil {
+		t.Fatal(err)
+	}
+	if !b.MigrateLegacy() {
+		t.Fatal("a bundle without notices must be migrated")
+	}
+	if string(compactJSON(b.Sections[SectionNotices])) != `{"sources":{"autostop":{"enabled":true}}}` {
+		t.Fatalf("notices default with pluginNotices server = %s", b.Sections[SectionNotices])
+	}
+	if b.Revision != 3 {
+		t.Fatalf("revision should bump once, got %d", b.Revision)
+	}
+
+	const withoutNotices = `{
+	  "revision": 2, "seeded": true,
+	  "sections": {"servers": {"9": {"alias": "cuervitos"}},
+	    "guilds": {"defaults": {}, "guilds": {}}, "commands": {}, "event": {}},
+	  "overrides": {"feeds": {}, "locales": {}}
+	}`
+	var b2 Bundle
+	if err := json.Unmarshal([]byte(withoutNotices), &b2); err != nil {
+		t.Fatal(err)
+	}
+	if !b2.MigrateLegacy() {
+		t.Fatal("a bundle without notices must be migrated")
+	}
+	if string(compactJSON(b2.Sections[SectionNotices])) != `{"sources":{}}` {
+		t.Fatalf("notices default without pluginNotices servers = %s", b2.Sections[SectionNotices])
 	}
 }
 

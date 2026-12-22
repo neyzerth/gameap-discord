@@ -1,0 +1,25 @@
+# Contracts
+
+The two halves talk through the panel HTTP API and the JSON documents in
+[`contract/`](../contract/README.md):
+
+- **Config bundle** — `GET /api/plugins/discordconfig/config` (PAT): `schemaVersion: 1`,
+  `revision`, `seeded`, `minBotVersion`, `sections {servers, guilds, commands, event, notices}`,
+  `overrides {feeds, locales}`, plus read-only `presence` and `discord`.
+- **Presence** — `POST /api/plugins/discordconfig/bot/ping` (bridge token): version, application
+  id/tag, guilds with channels and roles, latency, applied revision. Stored under the plugin
+  storage key `presence` (see [`contract/presence.example.json`](../contract/presence.example.json)).
+- **Action inbox** — `POST /admin/actions` (admin) queues `send_message`, `sync_now` or
+  `reregister_commands`; the bot drains `GET /bot/inbox?after=<id>` every `INBOX_POLL_MS` and acks
+  with `POST /bot/ack` (`{id, ok, error?, result?}`). Actions expire after 10 minutes; the inbox
+  keeps the last 50 (see [`contract/inbox.example.json`](../contract/inbox.example.json)).
+- **Notices from other plugins** — any panel plugin serves
+  `GET /api/plugins/<pluginId>/notices` (PAT). The bot polls every source enabled in
+  `sections.notices.sources` and renders kinds `idle`, `stopped` (Idle Auto-Stop) and `message`
+  (generic embed). Schema:
+  [`contract/notices.schema.json`](../contract/notices.schema.json).
+
+The bridge token (`X-Bot-Token`) is required on `/bot/*`; rotating it means updating
+`BOT_CONFIG_TOKEN` in the bot `.env` and recreating its container. Everything else is hot: the
+panel saves a section (bumping `revision`), queues `sync_now`, and the bot applies and reports
+`appliedRevision` in its next presence ping.
