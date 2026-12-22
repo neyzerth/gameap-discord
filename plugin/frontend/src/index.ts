@@ -3,9 +3,9 @@ import SettingsPage from './SettingsPage.vue'
 import ServerDiscordTab from './ServerDiscordTab.vue'
 
 export const discordBotConfigPlugin = {
-    id: 'discordbot',
+    id: 'discordconfig',
     name: 'Discord Bot Config',
-    version: '0.1.1',
+    version: '0.1.2',
     apiVersion: '1.0',
     description: 'Source of truth for the GameAP Discord bot configuration: servers, guilds, custom commands, power/event features and the bot runtime overrides. The bot polls this configuration with its PAT.',
     author: 'neyzerth',
@@ -29,7 +29,7 @@ export const discordBotConfigPlugin = {
                 component: ServerDiscordTab,
                 label: '@:tab_label',
                 icon: 'discord',
-                name: 'discordbot',
+                name: 'discordconfig',
                 order: 70,
                 checkPermission: {
                     type: 'hasServerPermissions',

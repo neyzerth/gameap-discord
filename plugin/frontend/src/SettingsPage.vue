@@ -473,7 +473,7 @@ async function load() {
     overrides.value = data.overrides ?? { feeds: {}, autostop: {}, locales: {} }
     resetDrafts()
   } catch (err) {
-    console.error('discordbot: cannot load the configuration', err)
+    console.error('discordconfig: cannot load the configuration', err)
     loadError.value = true
   } finally {
     loading.value = false

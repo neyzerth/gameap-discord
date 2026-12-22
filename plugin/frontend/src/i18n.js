@@ -86,7 +86,7 @@ const DICT = {
     bridge_token: 'Bridge token',
     bridge_hint: 'The bot sends this token in the X-Bot-Token header when it persists a runtime override. Set it as BOT_CONFIG_TOKEN in the bot .env and recreate the container.',
     rotate: 'Rotate token',
-    bridge_howto: 'The bot reads GET /api/plugins/discordbot/config with its PAT (no token needed for reading).',
+    bridge_howto: 'The bot reads GET /api/plugins/discordconfig/config with its PAT (no token needed for reading).',
     json_invalid: 'Invalid JSON:',
 
     tab_title: 'Discord',
@@ -180,7 +180,7 @@ const DICT = {
     bridge_token: 'Token puente',
     bridge_hint: 'El bot manda este token en el header X-Bot-Token cuando persiste un override de ejecución. Ponlo como BOT_CONFIG_TOKEN en el .env del bot y recrea el contenedor.',
     rotate: 'Rotar token',
-    bridge_howto: 'El bot lee GET /api/plugins/discordbot/config con su PAT (para leer no necesita token).',
+    bridge_howto: 'El bot lee GET /api/plugins/discordconfig/config con su PAT (para leer no necesita token).',
     json_invalid: 'JSON inválido:',
 
     tab_title: 'Discord',

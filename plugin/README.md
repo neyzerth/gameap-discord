@@ -26,7 +26,7 @@ the build uses a local checkout (`.deps/gameap`):
 ```bash
 make deps     # git clone --depth 1 the panel at GAMEAP_VERSION (default: main)
 make test     # pure validation logic, runs on the host
-make build    # dist/discordbot.wasm (builds the Vue page first)
+make build    # dist/discordconfig.wasm (builds the Vue page first)
 make inspect  # list the host imports and guest exports of the wasm
 ```
 
@@ -35,7 +35,7 @@ panel you actually run (`git -C .deps/gameap describe --tags`).
 
 ## Install
 
-1. Panel → **Plugins** → upload `dist/discordbot.wasm`. No permissions to grant.
+1. Panel → **Plugins** → upload `dist/discordconfig.wasm`. No permissions to grant.
 2. Open **Admin → Discord Bot**: the page shows `Not configured yet` until the bot seeds it.
 3. On the **Bot access** tab, copy the **bridge token** into the bot's `.env` as
    `BOT_CONFIG_TOKEN`, and add `BOT_CONFIG_AUTO_SEED=true` for the first boot.
@@ -65,7 +65,7 @@ the `--gameap-*` tokens; there is no separate dark CSS.
 
 ## HTTP API
 
-Served under `/api/plugins/discordbot/…`. Reads accept the bot's PAT (`RequiresAuth`); admin
+Served under `/api/plugins/discordconfig/…`. Reads accept the bot's PAT (`RequiresAuth`); admin
 routes require a panel admin session; `/bot/*` requires both the PAT and the bridge token in the
 `X-Bot-Token` header.
 

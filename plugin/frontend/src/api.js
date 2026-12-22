@@ -1,6 +1,6 @@
 // HTTP client for the plugin's own routes (see http.go). The panel session
 // cookie and the auth token from localStorage are both sent, same as before.
-const BASE = '/api/plugins/discordbot'
+const BASE = '/api/plugins/discordconfig'
 
 function headers() {
   const token = localStorage.getItem('auth_token')

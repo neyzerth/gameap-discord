@@ -3,7 +3,7 @@
 GAMEAP_REPO    ?= https://github.com/gameap/gameap.git
 GAMEAP_VERSION ?= main
 DEPS           := .deps/gameap
-WASM           := dist/discordbot.wasm
+WASM           := dist/discordconfig.wasm
 GO             ?= go
 NPM            ?= npm
 

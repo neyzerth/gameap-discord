@@ -44,9 +44,9 @@ func (p *DiscordBotPlugin) GetInfo(
 	_ *pluginproto.GetInfoRequest,
 ) (*pluginproto.PluginInfo, error) {
 	return &pluginproto.PluginInfo{
-		Id:          "discordbot",
+		Id:          "discordconfig",
 		Name:        "Discord Bot Config",
-		Version:     "0.1.1",
+		Version:     "0.1.2",
 		Description: "Source of truth for the GameAP Discord bot configuration: servers, guilds, custom commands, power/event features and the bot's runtime overrides. Edit everything from the panel; the bot polls the config with its PAT and reports its runtime overrides back through a bridge token.",
 		Author:      "neyzerth",
 		ApiVersion:  "1",

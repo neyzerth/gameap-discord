@@ -119,7 +119,7 @@ async function load() {
     missing.value = !entry
     if (entry) applyEntry(entry)
   } catch (err) {
-    console.error('discordbot: cannot load the configuration', err)
+    console.error('discordconfig: cannot load the configuration', err)
     if (err.status === 403) forbidden.value = true
     else loadError.value = true
   } finally {
