@@ -495,13 +495,53 @@ async function loadBridge() {
   }
 }
 
-async function copyToken() {
+// navigator.clipboard only exists in a secure context (HTTPS or localhost); the
+// panel is often opened over HTTP (ZeroTier / LAN IP), so fall back to the
+// classic selected-textarea copy.
+function fallbackCopy(text) {
+  const area = document.createElement('textarea')
+  area.value = text
+  area.setAttribute('readonly', '')
+  area.style.position = 'fixed'
+  area.style.top = '-1000px'
+  area.style.opacity = '0'
+  document.body.appendChild(area)
+  area.select()
+  let ok = false
   try {
-    await navigator.clipboard.writeText(bridge.token)
-    flash('ok', t('copied'))
+    ok = document.execCommand('copy')
   } catch {
-    flash('error', t('error'))
+    ok = false
   }
+  document.body.removeChild(area)
+  return ok
+}
+
+async function copyToken() {
+  const token = bridge.token
+  if (!token) {
+    flash('error', t('copy_error'))
+    return
+  }
+  let ok = false
+  if (window.isSecureContext && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(token)
+      ok = true
+    } catch {
+      ok = false
+    }
+  }
+  if (!ok) ok = fallbackCopy(token)
+  if (ok) {
+    flash('ok', t('copied'))
+    return
+  }
+  // Last resort: leave the token selected so Ctrl+C works.
+  const input = document.querySelector('.dbc-section input[readonly]')
+  input?.focus()
+  input?.select()
+  flash('error', t('copy_error'))
 }
 
 async function rotate() {
