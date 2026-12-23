@@ -27,9 +27,7 @@ export function requiredRoles(guildId, commandName) {
 }
 
 // Discord's own escape hatch: a member with the Administrator flag can use every
-// gated command (Discord shows it to them anyway, because of
-// `default_member_permissions: "0"`). Turn it off per guild with
-// `"adminBypass": false`.
+// gated command. Turn it off per guild with `"adminBypass": false`.
 export function isAdmin(member, cfg) {
   if (cfg?.adminBypass === false) return false;
   return member?.permissions?.has?.(PermissionFlagsBits.Administrator) === true;

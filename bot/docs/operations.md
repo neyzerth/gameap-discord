@@ -21,8 +21,7 @@ cd /opt/gameap-discord-bot
 cp .env.example .env && chmod 600 .env     # fill DISCORD_TOKEN, GAMEAP_TOKEN and BOT_CONFIG_TOKEN
 npm install
 npm test                                   # the suite, must pass before deploying
-npm run deploy                             # registers the GLOBAL commands (gated ones hidden)
-npm run check:permissions                  # read-only audit: what each guild still has to grant
+npm run deploy                             # registers the GLOBAL commands (all visible)
 docker compose pull && docker compose up -d
 docker logs -f gameap-bot                  # "loaded 8 commands" + "logged in as ... — N guild(s)"
 ```
@@ -99,11 +98,10 @@ If you touched `src/commands/` (name, description, or options), **also**:
 
 ```bash
 npm run deploy
-npm run check:permissions
 ```
 
-`deploy` re-registers the gated commands hidden; the checker (read-only) tells you what each guild
-still has to grant in the client.
+`deploy` re-registers the global commands; all of them are visible and the operator gate runs at
+runtime from the panel configuration (no per-guild grants in Discord).
 
 ## Using the published image
 
@@ -177,34 +175,21 @@ curl -X PUT "https://discord.com/api/v10/applications/<APP_ID>/guilds/<GUILD_ID>
 Globals are changed with `npm run deploy`. If the client shows old or duplicated commands,
 `Ctrl+R` in Discord clears the local cache.
 
-### Visibility: `default_member_permissions` plus the guild's own grants
+### Visibility: commands are visible, the bot gates at runtime
 
 `default_member_permissions` only takes permission bits, so a role id cannot be expressed in the
-command definition; per-guild, per-command permission overwrites are the only place it can live — and
-**the bot cannot write them**:
+command definition; per-guild, per-command permission overwrites would be the only place it can
+live — and **the bot cannot write them** (Discord answers `403 {"message":"Bots cannot use this
+endpoint","code":20001}` to bot tokens). Hiding the gated commands in Discord would therefore force
+every guild to grant roles by hand in *Server Settings → Integrations → the app → Manage*, and the
+grants silently drift on every redeploy.
 
-```text
-PUT /applications/<app>/guilds/<guild>/commands/<command>/permissions
--> 403 {"message":"Bots cannot use this endpoint","code":20001}
-```
-
-That endpoint wants a user token with the `applications.commands.permissions.update` scope, so the
-grants are made in the client by an admin of each guild:
-
-    Server Settings → Integrations → <the app> → Manage
-
-One entry at the top applies to every command of the app; each command can be unsynced for finer
-control (that is where a role that should only run `/rcon` goes). Reading *does* work with the bot
-token, so the audit is automatic:
-
-```bash
-npm run check:permissions     # read-only: config vs Discord, guild by guild
-```
-
-It exits non-zero while a guild is missing something, and prints the exact ids to grant. A top-level
-`@everyone` entry counts as *ok*: it is the simplest way to make the commands visible to the whole
-guild, and who may actually run them is the bot's gate, not Discord. The gated commands stay hidden
-for non-admins until each guild does that one step — Discord has no API for it that a bot may call.
+The bot registers **every built-in command visible** (no `default_member_permissions`) and enforces
+permissions at runtime: `guardOperator` checks the guild's `commandRoles` for that command, then
+`operatorRoleIds`, then everyone (with the Administrator bypass unless `adminBypass: false`) and
+answers with an ephemeral *"You are not allowed to use this command."* when denied. The panel is
+the only place permissions live; no grants in Discord are needed. Only custom commands explicitly
+marked `"hidden": true` in the panel are registered hidden (`default_member_permissions: "0"`).
 
 ## Credentials
 
@@ -231,11 +216,10 @@ and the panel PAT must be created with **only** the 6 required abilities.
 3. In the panel: **Admin → Discord Bot → Guilds**, add the guild entry (feed channel, servers
    allowlist, operator roles and per-command roles, language). Saving bumps the revision and the
    page queues `sync_now`; the bot applies it in ≤ 5 s (or the next 30 s poll) with no restart.
-4. Grant the gated commands in that guild: *Server Settings → Integrations → the app → Manage*, one
-   entry for the roles of `operatorRoleIds` / `commandRoles` (or `@everyone` if you left them empty).
-   Without this step only the admins see `/start /stop /restart /rcon`.
-5. `npm run check:permissions` — it lists, per guild, what is still missing.
-6. Real test: inject a fake player in `data/state.json` and restart (see
+4. No Discord-side grant is needed: `/start /stop /restart /rcon` are visible to everyone and the
+   gate uses the roles you configured (`operatorRoleIds` / `commandRoles`; empty means everyone,
+   Administrator always allowed unless `adminBypass: false`).
+5. Real test: inject a fake player in `data/state.json` and restart (see
    [development.md](development.md#testing-the-feed-without-real-players)).
 
 ## Adding a game server
@@ -280,7 +264,8 @@ checks, presence pings and the cycles with the server off (`server 8 is offline;
 | Bot shows offline in the panel page | Presence blocked (bridge token, panel URL) | `LOG_LEVEL=debug`, check `presence ping failed`; verify `BOT_CONFIG_TOKEN` |
 | `Command failed` on all commands | PAT without abilities, or panel down | `curl /api/servers` with the PAT; check abilities |
 | Commands don't show up in Discord | Global registration hasn't propagated | `Ctrl+R`; `/help` in a channel; verify `npm run deploy` |
-| A gated command doesn't show up for a member | That guild hasn't granted the roles yet, or the member holds none of them | `npm run check:permissions`; grant them in Server Settings → Integrations (admins always see it) |
+| A gated command replies "You are not allowed to use this command." | The member holds none of the roles from `commandRoles.<command>` / `operatorRoleIds` (and has no Administrator flag, or `adminBypass: false`) | Add the role in the panel's **Guilds** tab (or enable the Administrator bypass); no Discord grant needed |
+| A gated command doesn't show up at all | Old command registration still hides it (`default_member_permissions: "0"`) | `npm run deploy` with the current image, then `Ctrl+R` in Discord |
 | Duplicated commands appear | Global + per-guild registration, or app with *user install* | Clear the per-guild set (above) and disable user install in the portal; `Ctrl+R` |
 | The feed never publishes | No `announce: true`, no `feedChannelId` / `feeds[<server>]`, server outside the guild allowlist, or `unsupported` | `docker logs` (look for `baseline server`), check the panel's **Servers** and **Guilds** tabs |
 | `could not announce to <id>` | Bot lacks permissions in that channel | Grant View Channel + Send Messages + Embed Links |
@@ -358,4 +343,4 @@ notice/inbox cursors; the bot never stores configuration locally.
 - [ ] `docker inspect ... RestartCount` at 0
 - [ ] A real command tested (`/servers` and `/players <server>`)
 - [ ] If you touched the feed: inject a fake player and see the notice in the right channel
-- [ ] If you deployed: `npm run check:permissions` without pending rows
+- [ ] If you deployed: `/start` appears in Discord for members without Administrator (runtime gate answers when not allowed)

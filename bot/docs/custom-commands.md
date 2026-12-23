@@ -71,8 +71,9 @@ them. The built-in commands keep their global registration from `npm run deploy`
 
 The same gate as `/rcon`: `commandRoles.<command>` → `operatorRoleIds` → everyone, plus the
 Administrator bypass. Because that gate is what enforces it, custom commands are registered
-**visible** and need no grant in Server Settings → Integrations. With `"hidden": true` you must
-grant the roles by hand instead; `npm run check:permissions` audits only the gated built-ins.
+**visible** and need no grant in Server Settings → Integrations. `"hidden": true` is the only
+exception (it registers the command with `default_member_permissions: "0"`); if you use it and want
+non-admins to see the command, grant the roles by hand in the client.
 
 ## Safety
 

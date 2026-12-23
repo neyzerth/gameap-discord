@@ -63,10 +63,10 @@ do **not** accumulate, so list every command that group needs — anything not l
 A member holding Discord's **Administrator** flag passes every check (useful for the server owner).
 `"adminBypass": false` in that guild makes the roles mandatory again, admins included.
 
-In the client the gated commands are only **shown** to members who can run them: they are registered
-hidden (`default_member_permissions: "0"`) and each guild grants the roles from its panel entry in
-*Server Settings → Integrations → the app → Manage*; `npm run check:permissions` audits the drift.
-Details and the audit: [operations.md](operations.md).
+The gated commands are registered **visible to everyone** (no `default_member_permissions`): the
+panel is the only place permissions are configured, and the gate runs at runtime. A member without
+the required roles gets an ephemeral *"You are not allowed to use this command."* instead of the
+command silently missing from Discord. Details: [operations.md](operations.md).
 
 Field reference, inheritance from `defaults` and an example: [configuration.md](configuration.md).
 
