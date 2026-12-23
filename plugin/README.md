@@ -48,8 +48,11 @@ to the wasm with `-ldflags` and injected into the page as `__APP_VERSION__`).
 ## Page
 
 The page uses the panel's own components (`GInput`, `GSwitch`, `GButton`, `GStatusBadge`, `GCard`,
-`GIcon` from `@gameap/ui` / the panel's global `GButton`), so it looks and behaves like the rest of
-the panel. There are no raw JSON editors: every section is parsed into forms.
+`GIcon`, `GEmpty`, `GDataTable` from `@gameap/ui` / the panel's global `GButton`; `NSelect`,
+`NInputNumber`, `NDatePicker`, `NFormItem`, `NAlert` and `NTabs` read from the panel's global
+`window.NaiveUI` through the `frontend/src/ui/` wrappers), so dropdowns, inputs, alerts, tabs and
+tables match the rest of the panel. There are no raw JSON editors: every section is parsed into
+forms.
 
 - **Start** (*Inicio*): bot status (online/offline, version, applied revision, "Apply now" when the
   bot is behind) and, until the onboarding is finished, the onboarding wizard: connect the bot

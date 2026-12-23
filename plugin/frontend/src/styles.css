@@ -1,9 +1,11 @@
 /* Shared styles for the discord bot config plugin pages (admin page + per
    server tab). Panel theme tokens (--gameap-*, shipped as /theme.css) flip with
    html.dark automatically. The panel injects plugin CSS globally, hence the
-   `.dbc-` prefix on every selector. Buttons, cards, badges, inputs and switches
-   are the panel's own components (GButton, GCard, GStatusBadge, GInput,
-   GSwitch) so their look comes from the panel stylesheet. */
+   `.dbc-` prefix on every selector. Controls are the panel's own: GButton,
+   GCard, GInput, GSwitch, GStatusBadge, GIcon, GEmpty, GDataTable from
+   @gameap/ui, and NSelect/NInputNumber/NDatePicker/NFormItem/NAlert/NTabs read
+   from window.NaiveUI through the ui/ wrappers. This file only carries layout
+   for the plugin's own blocks. */
 .dbc-page, .dbc-page * { box-sizing: border-box; }
 .dbc-page {
   display: flex; flex-direction: column; gap: 16px; padding: 4px 2px 16px;
@@ -16,7 +18,7 @@
 .dbc-idline { margin: 0 0 8px; }
 .dbc-error { color: var(--gameap-danger); font-size: 14px; margin: 0; }
 .dbc-ok { color: var(--gameap-success); font-size: 14px; margin: 0; }
-.dbc-msg { margin: 0; }
+.dbc-warn { color: var(--gameap-warning, var(--gameap-danger)); font-size: 13px; margin: 0; }
 
 .dbc-statusline { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .dbc-botbar {
@@ -24,7 +26,10 @@
   border: 1px solid var(--gameap-border); border-radius: 8px;
   background: var(--gameap-surface); padding: 10px 12px;
 }
-.dbc-warn { color: var(--gameap-warning, var(--gameap-danger)); font-size: 13px; margin: 0; }
+.dbc-alert { margin: 0; }
+.dbc-inline-alert { margin-top: 10px; }
+.dbc-btn-icon { margin-right: 5px; }
+
 .dbc-kv { display: grid; gap: 10px 14px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); min-width: 0; }
 .dbc-kv > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .dbc-kv-value { font-size: 14px; color: var(--gameap-text); overflow-wrap: anywhere; word-break: break-word; }
@@ -58,8 +63,6 @@
 .dbc-guildhead { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; min-width: 0; }
 .dbc-guildname { font-weight: 600; overflow-wrap: anywhere; }
 .dbc-guildid { color: var(--gameap-text-muted); font-size: 12px; overflow-wrap: anywhere; }
-.dbc-result-ok { color: var(--gameap-success); font-size: 14px; margin: 0; }
-.dbc-result-err { color: var(--gameap-danger); font-size: 14px; margin: 0; }
 .dbc-busy { opacity: .7; pointer-events: none; }
 
 .dbc-tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--gameap-border); padding-bottom: 8px; }
@@ -69,6 +72,7 @@
 }
 .dbc-tab:hover { background: var(--gameap-surface-hover); }
 .dbc-tab.active { background: var(--gameap-surface); border-color: var(--gameap-border-strong); color: var(--gameap-text); font-weight: 600; }
+.dbc-ntabs { margin: 0; }
 
 .dbc-section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .dbc-block { margin-top: 12px; }
@@ -84,20 +88,33 @@
 }
 .dbc-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 13px; color: var(--gameap-text-secondary); }
 .dbc-narrow { max-width: 170px; }
+
+/* Panel controls: naive-ui wrappers (NSelect/NInputNumber/NDatePicker/NFormItem). */
+.dbc-nfield { margin-bottom: 0 !important; min-width: 0; }
+.dbc-nfield.dbc-narrow { max-width: 170px; }
+.dbc-nfield .n-form-item-label { font-size: 13px; color: var(--gameap-text-secondary); font-weight: 400; }
+.dbc-nselect, .dbc-nnumber, .dbc-ndate { width: 100%; min-width: 0; max-width: 100%; }
+.dbc-select-wide.dbc-nselect, .dbc-actions > .dbc-nselect.dbc-select-wide { width: 320px; max-width: 100%; }
+.dbc-line > .dbc-nselect { flex: 1 1 200px; min-width: 0; }
+.dbc-line > .dbc-nselect.dbc-command-select { flex: 0 0 190px; width: 190px; }
+.dbc-toolbar { align-items: end; }
+.dbc-toolbar > .dbc-nfield { flex: 1 1 200px; min-width: 160px; max-width: 320px; }
+.dbc-actions-table { margin: 0; max-width: 100%; }
+
+/* Native fallback controls (only used outside the panel: harness/dev). */
 .dbc-input {
   box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%;
   padding: 6px 8px; border: 1px solid var(--gameap-border-strong); border-radius: 6px;
   background: var(--gameap-surface); color: var(--gameap-text); font: inherit; font-size: 14px;
 }
 .dbc-input:focus { outline: 2px solid var(--gameap-ring-subtle); outline-offset: 0; border-color: var(--gameap-border-strong); }
-.dbc-select-wide { min-width: 220px; max-width: 360px; }
+.dbc-toolbar { align-items: end; }
 
 /* GSwitch + label row (the panel's toggle replaces native checkboxes). */
 .dbc-switch { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; color: var(--gameap-text-secondary); min-height: 34px; }
 .dbc-switches { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; }
 
 .dbc-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.dbc-toolbar { align-items: end; }
 .dbc-line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
 .dbc-line > .dbc-input, .dbc-line > label.dbc-field { flex: 1 1 200px; min-width: 0; }
 .dbc-line > label.dbc-narrow { flex: 0 0 170px; }
@@ -114,8 +131,8 @@
   font-size: 15px; line-height: 1; padding: 0 4px;
 }
 .dbc-chip-x:hover { color: var(--gameap-danger); }
-.dbc-chip-select { width: auto; min-width: 150px; max-width: 230px; padding: 4px 6px; font-size: 13px; }
-.dbc-chip-manual { min-width: 200px; }
+.dbc-chips .dbc-chip-select { width: 200px; max-width: 100%; }
+.dbc-chips .dbc-chip-manual { width: 220px; max-width: 100%; }
 
 .dbc-target { margin-top: 10px; }
 .dbc-subcard, .dbc-opt {
@@ -127,37 +144,15 @@
 
 .dbc-guild-fields { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 
-.dbc-tablescroll { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
-.dbc-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-.dbc-table th, .dbc-table td {
-  text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--gameap-border);
-  vertical-align: top; word-break: break-word;
-}
-.dbc-table th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--gameap-text-muted); background: var(--gameap-table-header); }
-
 @media (max-width: 720px) {
   .dbc-page { gap: 12px; padding: 0 0 12px; }
   .dbc-head h2 { font-size: 18px; }
   .dbc-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .dbc-narrow { max-width: 100%; }
-  .dbc-select-wide { min-width: 0; max-width: 100%; width: 100%; }
-  .dbc-tablescroll { overflow-x: visible; }
-  .dbc-table, .dbc-table tbody, .dbc-table tr, .dbc-table td { display: block; width: 100%; }
-  .dbc-table thead { display: none; }
-  .dbc-table tr {
-    border: 1px solid var(--gameap-border); border-radius: 8px;
-    background: var(--gameap-surface); padding: 4px 12px; margin-bottom: 10px;
-  }
-  .dbc-table td { border-bottom: 1px dashed var(--gameap-border); padding: 8px 0; text-align: left; }
-  .dbc-table td:last-child { border-bottom: none; }
-  .dbc-table td::before {
-    content: attr(data-label); display: block; margin-bottom: 3px;
-    font-size: 11px; text-transform: uppercase; letter-spacing: .04em;
-    color: var(--gameap-text-muted);
-  }
-  .dbc-table td.dbc-actions { display: flex; justify-content: stretch; padding-top: 10px; }
-  .dbc-table td.dbc-actions::before { display: none; }
+  .dbc-narrow, .dbc-nfield.dbc-narrow { max-width: 100%; }
+  .dbc-select-wide.dbc-nselect, .dbc-actions > .dbc-nselect.dbc-select-wide { width: 100%; }
+  .dbc-line > .dbc-nselect, .dbc-line > .dbc-nselect.dbc-command-select { flex: 1 1 100%; width: 100%; }
   .dbc-line > .dbc-input, .dbc-line > label.dbc-field, .dbc-line > label.dbc-narrow { flex: 1 1 100%; }
+  .dbc-toolbar > .dbc-nfield { max-width: 100%; }
   .dbc-chip-label { max-width: 150px; }
 }
 

@@ -15,7 +15,7 @@
         </button>
       </nav>
 
-      <p v-if="message" :class="messageKind === 'error' ? 'dbc-result-err' : 'dbc-result-ok'">{{ message }}</p>
+      <Alert v-if="message" :type="messageKind === 'error' ? 'error' : 'success'" :text="message" />
 
       <!-- 1. Connect -->
       <section v-if="step === 0" class="dbc-section">
@@ -76,7 +76,7 @@
       <section v-if="step === 2" class="dbc-section">
         <p class="dbc-hint">{{ t('onboarding_guilds_hint') }}</p>
 
-        <p v-if="!guildRows.length" class="dbc-hint">{{ t('onboarding_no_guilds') }}</p>
+        <GEmpty v-if="!guildRows.length" :description="t('onboarding_no_guilds')" />
 
         <div v-for="row in guildRows" :key="row.id" class="dbc-guildrow">
           <div class="dbc-guildhead">
@@ -87,22 +87,16 @@
             <span class="dbc-guildid">#{{ row.id }}</span>
           </div>
           <div v-if="row.included" class="dbc-row">
-            <label class="dbc-field">
-              <span>{{ t('onboarding_feed_channel') }}</span>
-              <select v-model="row.feedChannelId" class="dbc-input" :aria-label="t('onboarding_feed_channel')">
-                <option value="">{{ t('onboarding_feed_none') }}</option>
-                <option v-for="c in feedOptionsFor(row)" :key="c.id" :value="c.id">#{{ c.name || c.id }}</option>
-              </select>
-            </label>
-            <label class="dbc-field dbc-narrow">
-              <span>{{ t('onboarding_locale') }}</span>
-              <select v-model="row.locale" class="dbc-input" :aria-label="t('onboarding_locale')">
-                <option value="">{{ t('inherit') }}</option>
-                <option value="en">en</option>
-                <option value="es-MX">es-MX</option>
-                <option v-if="extraLocaleOf(row)" :value="row.locale">{{ row.locale }}</option>
-              </select>
-            </label>
+            <Field :label="t('onboarding_feed_channel')">
+              <Select
+                v-model:value="row.feedChannelId"
+                :options="feedSelectOptions(row)"
+                :placeholder="t('onboarding_feed_none')"
+              />
+            </Field>
+            <Field :label="t('onboarding_locale')" narrow>
+              <Select v-model:value="row.locale" :options="localeSelectOptions(row)" :placeholder="t('inherit')" />
+            </Field>
           </div>
         </div>
 
@@ -119,7 +113,7 @@
         </div>
 
         <div class="dbc-actions">
-          <GButton color="green" size="small" :disabled="savingGuilds" @click="saveGuilds">{{ t('save') }}</GButton>
+          <GButton color="blue" size="small" :loading="savingGuilds" @click="saveGuilds">{{ t('save') }}</GButton>
         </div>
       </section>
 
@@ -127,7 +121,7 @@
       <section v-if="step === 3" class="dbc-section">
         <p class="dbc-hint">{{ t('onboarding_servers_hint') }}</p>
 
-        <p v-if="!serverRows.length" class="dbc-hint">{{ t('onboarding_no_servers') }}</p>
+        <GEmpty v-if="!serverRows.length" :description="t('onboarding_no_servers')" />
 
         <div v-for="row in serverRows" :key="row.id" class="dbc-guildrow">
           <label class="dbc-switch">
@@ -138,7 +132,7 @@
         </div>
 
         <div class="dbc-actions">
-          <GButton color="green" size="small" :disabled="savingServers" @click="saveServers">{{ t('save') }}</GButton>
+          <GButton color="blue" size="small" :loading="savingServers" @click="saveServers">{{ t('save') }}</GButton>
         </div>
       </section>
 
@@ -146,19 +140,13 @@
       <section v-if="step === 4" class="dbc-section">
         <p class="dbc-hint">{{ t('onboarding_test_hint') }}</p>
 
-        <label class="dbc-field">
-          <span>{{ t('message_channel') }}</span>
-          <select
+        <Field :label="t('message_channel')">
+          <Select
             v-if="testGuilds.length"
-            v-model="testChannel"
-            class="dbc-input dbc-select-wide"
-            :aria-label="t('message_channel')"
-          >
-            <option value="">{{ t('channel_choose') }}</option>
-            <optgroup v-for="g in testGuilds" :key="g.id" :label="g.name">
-              <option v-for="c in g.channels" :key="c.id" :value="c.id">#{{ c.name || c.id }}</option>
-            </optgroup>
-          </select>
+            v-model:value="testChannel"
+            :options="testChannelOptions"
+            :placeholder="t('channel_choose')"
+          />
           <GInput
             v-else
             v-model:value="testChannel"
@@ -166,25 +154,35 @@
             placeholder="123456789012345678"
             :aria-label="t('message_channel')"
           />
-        </label>
+        </Field>
 
         <div class="dbc-actions">
-          <GButton color="white" size="small" :disabled="testState === 'sending' || !testChannel" @click="sendTest">
+          <GButton
+            color="blue"
+            size="small"
+            :disabled="!testChannel"
+            :loading="testState === 'sending'"
+            @click="sendTest"
+          >
             {{ testState === 'sending' ? t('onboarding_sending') : t('onboarding_send_test') }}
           </GButton>
-          <GButton color="white" size="small" :disabled="applyState === 'applying'" @click="applyNow">
+          <GButton color="white" size="small" :loading="applyState === 'applying'" @click="applyNow">
             {{ applyState === 'applying' ? t('onboarding_applying') : t('onboarding_apply_now') }}
           </GButton>
         </div>
 
-        <p v-if="testState === 'ok'" class="dbc-result-ok">{{ t('onboarding_test_ok') }}</p>
-        <p v-else-if="testState === 'failed'" class="dbc-result-err">
-          {{ testTimedOut ? t('onboarding_test_timeout') : fmt('onboarding_test_failed', { error: testError }) }}
-        </p>
-        <p v-if="applyState === 'applied'" class="dbc-result-ok">{{ t('onboarding_applied') }}</p>
-        <p v-else-if="applyState === 'failed'" class="dbc-result-err">
-          {{ applyTimedOut ? t('onboarding_apply_timeout') : fmt('onboarding_test_failed', { error: applyError }) }}
-        </p>
+        <Alert v-if="testState === 'ok'" type="success" :text="t('onboarding_test_ok')" />
+        <Alert
+          v-else-if="testState === 'failed'"
+          type="error"
+          :text="testTimedOut ? t('onboarding_test_timeout') : fmt('onboarding_test_failed', { error: testError })"
+        />
+        <Alert v-if="applyState === 'applied'" type="success" :text="t('onboarding_applied')" />
+        <Alert
+          v-else-if="applyState === 'failed'"
+          type="error"
+          :text="applyTimedOut ? t('onboarding_apply_timeout') : fmt('onboarding_test_failed', { error: applyError })"
+        />
       </section>
 
       <div class="dbc-actions" style="margin-top: 4px">
@@ -195,7 +193,7 @@
           <GButton color="white" size="small" @click="step += 1">{{ t('onboarding_next') }}</GButton>
         </template>
         <template v-else>
-          <GButton color="green" size="small" :disabled="finishBusy" @click="finish">{{ t('onboarding_finish') }}</GButton>
+          <GButton color="green" size="small" :loading="finishBusy" @click="finish">{{ t('onboarding_finish') }}</GButton>
           <GButton color="white" size="small" :disabled="finishBusy" @click="skip">{{ t('onboarding_skip_for_now') }}</GButton>
         </template>
       </div>
@@ -205,7 +203,10 @@
 
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { GCard, GInput, GStatusBadge, GSwitch } from '@gameap/ui'
+import { GCard, GEmpty, GInput, GStatusBadge, GSwitch } from '@gameap/ui'
+import Alert from './ui/Alert.vue'
+import Field from './ui/Field.vue'
+import Select from './ui/Select.vue'
 import { getBridge, getStatus, postAction, putOnboarding, putSection } from './api.js'
 import { fmt, t } from './i18n.js'
 
@@ -424,6 +425,20 @@ function feedOptionsFor(row) {
   return options
 }
 
+function feedSelectOptions(row) {
+  return feedOptionsFor(row).map((c) => ({ value: String(c.id), label: `#${c.name || c.id}` }))
+}
+
+function localeSelectOptions(row) {
+  const options = [
+    { value: 'en', label: 'en' },
+    { value: 'es-MX', label: 'es-MX' },
+  ]
+  const extra = extraLocaleOf(row)
+  if (extra) options.push({ value: extra, label: extra })
+  return options
+}
+
 function extraLocaleOf(row) {
   return row.locale && !['', 'en', 'es-MX'].includes(row.locale) ? row.locale : ''
 }
@@ -609,6 +624,12 @@ const testGuilds = computed(() =>
       channels: (g.channels ?? []).map((c) => ({ id: String(c.id), name: String(c.name ?? '') })),
     }
   }),
+)
+
+const testChannelOptions = computed(() =>
+  testGuilds.value.flatMap((g) =>
+    g.channels.map((c) => ({ value: c.id, label: `${g.name} · #${c.name || c.id}` })),
+  ),
 )
 
 const flatTestChannels = computed(() =>

@@ -6,7 +6,7 @@
     </div>
 
     <p v-if="loading" class="dbc-hint">{{ t('loading') }}</p>
-    <p v-else-if="loadError" class="dbc-error">{{ t('load_error') }}</p>
+    <Alert v-else-if="loadError" type="error" :text="t('load_error')" />
 
     <template v-else>
       <div class="dbc-statusline">
@@ -36,20 +36,35 @@
         <div class="dbc-actions">
           <GButton
             v-if="presence && presence.appliedRevision !== revision"
-            color="white"
+            color="black"
             size="small"
+            :loading="applying"
             @click="applyNow"
           >
+            <GIcon v-if="!applying" name="sync" class="dbc-btn-icon" />
             {{ t('apply_now') }}
           </GButton>
           <GButton color="white" size="small" @click="openTestForm">{{ t('send_test_message') }}</GButton>
         </div>
-        <p v-if="versionMismatch" class="dbc-warn">
-          {{ fmt('status_version_warning', { bot: presence.version, plugin: status.plugin.version }) }}
-        </p>
+        <Alert
+          v-if="versionMismatch"
+          type="warning"
+          :text="fmt('status_version_warning', { bot: presence.version, plugin: status.plugin.version })"
+        />
       </div>
 
-      <nav class="dbc-tabs">
+      <component
+        :is="naiveUI.NTabs"
+        v-if="naiveUI.NTabs"
+        :value="tab"
+        type="line"
+        animated
+        class="dbc-ntabs"
+        @update:value="selectTab"
+      >
+        <component :is="naiveUI.NTabPane" v-for="item in tabs" :key="item" :name="item" :tab="t('tab_' + item)" />
+      </component>
+      <nav v-else class="dbc-tabs">
         <button
           v-for="item in tabs"
           :key="item"
@@ -61,7 +76,7 @@
         </button>
       </nav>
 
-      <p v-if="message" :class="['dbc-msg', messageKind === 'error' ? 'dbc-error' : 'dbc-ok']">{{ message }}</p>
+      <Alert v-if="message" :type="messageKind === 'error' ? 'error' : 'success'" :text="message" />
 
       <!-- Inicio -->
       <section v-if="tab === 'inicio'" class="dbc-section">
@@ -113,15 +128,12 @@
             <div class="dbc-row">
               <label class="dbc-field">
                 <span>{{ t('message_channel') }}</span>
-                <select
+                <Select
                   v-if="channelOptions.length"
-                  v-model="quickChannel"
-                  class="dbc-input"
-                  :aria-label="t('message_channel')"
-                >
-                  <option value="">{{ t('channel_choose') }}</option>
-                  <option v-for="c in channelOptions" :key="c.value" :value="c.value">{{ c.label }}</option>
-                </select>
+                  v-model:value="quickChannel"
+                  :options="channelOptions"
+                  :placeholder="t('channel_choose')"
+                />
                 <GInput
                   v-else
                   v-model:value="quickChannel"
@@ -146,17 +158,22 @@
             </div>
             <div class="dbc-actions" style="margin-top: 10px">
               <GButton
-                color="green"
+                color="blue"
                 size="small"
-                :disabled="quickBusy || !quickChannel || (!quickTitle.trim() && !quickText.trim())"
+                :disabled="!quickChannel || (!quickTitle.trim() && !quickText.trim())"
+                :loading="quickBusy"
                 @click="sendQuickMessage"
               >
+                <GIcon v-if="!quickBusy" name="sync" class="dbc-btn-icon" />
                 {{ t('send_message') }}
               </GButton>
             </div>
             <div class="dbc-actions" style="margin-top: 10px">
               <GButton color="white" size="small" @click="applyNow">{{ t('apply_now') }}</GButton>
-              <GButton color="white" size="small" @click="reregisterCommands">{{ t('reregister_commands') }}</GButton>
+              <GButton color="white" size="small" @click="reregisterCommands">
+                <GIcon name="refresh" class="dbc-btn-icon" />
+                {{ t('reregister_commands') }}
+              </GButton>
               <GButton color="white" size="small" @click="runOnboardingAgain">{{ t('run_onboarding_again') }}</GButton>
             </div>
           </GCard>
@@ -166,7 +183,7 @@
       <!-- Servers -->
       <section v-if="tab === 'servers'" class="dbc-section">
         <p class="dbc-hint">{{ t('servers_hint') }}</p>
-        <p v-if="!serverEntries.length" class="dbc-hint">{{ t('no_servers') }}</p>
+        <GEmpty v-if="!serverEntries.length" :description="t('no_servers')" />
 
         <GCard v-for="entry in serverEntries" :key="entry.id" :title="serverTitle(entry)">
           <div class="dbc-row">
@@ -207,19 +224,25 @@
 
         <div class="dbc-actions">
           <template v-if="panelServerChoices.length">
-            <select v-model="addServerId" class="dbc-input dbc-select-wide" :aria-label="t('pick_server')">
-              <option value="">{{ t('pick_server') }}</option>
-              <option v-for="s in panelServerChoices" :key="s.value" :value="s.value">{{ s.label }}</option>
-            </select>
+            <Select
+              v-model:value="addServerId"
+              class="dbc-select-wide"
+              :options="panelServerChoices"
+              :placeholder="t('pick_server')"
+            />
           </template>
           <template v-else>
             <GInput v-model:value="addServerId" size="small" placeholder="9" :aria-label="t('server_id')" />
             <span class="dbc-hint">{{ t('panel_list_unavailable') }}</span>
           </template>
           <GButton color="white" size="small" :disabled="!addServerId" @click="addServer">
+            <GIcon name="plus" class="dbc-btn-icon" />
             {{ t('add_server') }}
           </GButton>
-          <GButton color="green" size="small" @click="saveServers">{{ t('save') }}</GButton>
+          <GButton color="green" size="small" :loading="saving" @click="saveServers">
+            <GIcon v-if="!saving" name="save" class="dbc-btn-icon" />
+            {{ t('save') }}
+          </GButton>
         </div>
       </section>
 
@@ -237,7 +260,7 @@
           />
         </GCard>
 
-        <p v-if="!guildEntries.length" class="dbc-hint">{{ t('no_guilds') }}</p>
+        <GEmpty v-if="!guildEntries.length" :description="t('no_guilds')" />
         <GCard v-for="g in guildEntries" :key="g.id" :title="guildTitle(g.id)">
           <p class="dbc-muted dbc-idline">{{ t('guild_id') }}: {{ g.id }}</p>
           <GuildFields
@@ -254,16 +277,24 @@
 
         <div class="dbc-actions">
           <template v-if="unconfiguredGuildChoices.length">
-            <select v-model="newGuildId" class="dbc-input dbc-select-wide" :aria-label="t('pick_guild')">
-              <option value="">{{ t('pick_guild') }}</option>
-              <option v-for="g in unconfiguredGuildChoices" :key="g.value" :value="g.value">{{ g.label }}</option>
-            </select>
+            <Select
+              v-model:value="newGuildId"
+              class="dbc-select-wide"
+              :options="unconfiguredGuildChoices"
+              :placeholder="t('pick_guild')"
+            />
           </template>
           <template v-else>
             <GInput v-model:value="newGuildId" size="small" placeholder="123456789012345678" :aria-label="t('guild_id')" />
           </template>
-          <GButton color="white" size="small" :disabled="!newGuildId" @click="addGuild">{{ t('add_guild') }}</GButton>
-          <GButton color="green" size="small" @click="saveGuilds">{{ t('save') }}</GButton>
+          <GButton color="white" size="small" :disabled="!newGuildId" @click="addGuild">
+            <GIcon name="plus" class="dbc-btn-icon" />
+            {{ t('add_guild') }}
+          </GButton>
+          <GButton color="green" size="small" :loading="saving" @click="saveGuilds">
+            <GIcon v-if="!saving" name="save" class="dbc-btn-icon" />
+            {{ t('save') }}
+          </GButton>
         </div>
       </section>
 
@@ -271,7 +302,7 @@
       <section v-if="tab === 'notices'" class="dbc-section">
         <p class="dbc-hint">{{ t('notices_hint') }}</p>
         <GCard :title="t('notices_sources')">
-          <p v-if="!noticesDraft.length" class="dbc-hint">{{ t('notices_no_sources') }}</p>
+          <GEmpty v-if="!noticesDraft.length" :description="t('notices_no_sources')" />
           <div v-for="(row, index) in noticesDraft" :key="row.id" class="dbc-line">
             <span class="dbc-label">{{ row.id }}</span>
             <label class="dbc-switch">
@@ -292,7 +323,10 @@
             </GButton>
           </div>
           <div class="dbc-actions" style="margin-top: 10px">
-            <GButton color="green" size="small" @click="saveNotices">{{ t('save') }}</GButton>
+            <GButton color="green" size="small" :loading="saving" @click="saveNotices">
+              <GIcon v-if="!saving" name="save" class="dbc-btn-icon" />
+              {{ t('save') }}
+            </GButton>
           </div>
         </GCard>
       </section>
@@ -358,8 +392,14 @@
               <GInput :value="bridge.token" readonly size="small" :aria-label="t('bridge_token')" />
             </label>
             <div class="dbc-actions">
-              <GButton color="white" size="small" @click="copyToken">{{ t('copy') }}</GButton>
-              <GButton color="red" size="small" @click="rotate">{{ t('rotate') }}</GButton>
+              <GButton color="white" size="small" @click="copyToken">
+                <GIcon name="copy" class="dbc-btn-icon" />
+                {{ t('copy') }}
+              </GButton>
+              <GButton color="orange" size="small" @click="rotate">
+                <GIcon name="sync" class="dbc-btn-icon" />
+                {{ t('rotate') }}
+              </GButton>
             </div>
           </div>
           <p class="dbc-hint" style="margin-top: 10px">{{ t('bridge_hint') }}</p>
@@ -369,31 +409,22 @@
 
         <GCard :title="t('actions_title')">
           <div class="dbc-actions" style="margin-bottom: 10px">
-            <GButton color="white" size="small" @click="loadStatus">{{ t('actions_refresh') }}</GButton>
+            <GButton color="white" size="small" :loading="refreshing" @click="loadStatus">
+              <GIcon v-if="!refreshing" name="refresh" class="dbc-btn-icon" />
+              {{ t('actions_refresh') }}
+            </GButton>
           </div>
-          <p v-if="!actionRows.length" class="dbc-hint">{{ t('actions_empty') }}</p>
-          <div v-else class="dbc-tablescroll">
-            <table class="dbc-table">
-              <thead>
-                <tr>
-                  <th>{{ t('action_time') }}</th>
-                  <th>{{ t('action_kind') }}</th>
-                  <th>{{ t('action_status') }}</th>
-                  <th>{{ t('action_detail') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="item in actionRows" :key="item.id">
-                  <td :data-label="t('action_time')">{{ item.timeText }}</td>
-                  <td :data-label="t('action_kind')">{{ item.kindLabel }}</td>
-                  <td :data-label="t('action_status')">
-                    <GStatusBadge :color="item.color" :text="item.statusLabel" />
-                  </td>
-                  <td :data-label="t('action_detail')">{{ item.detail }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+          <GDataTable
+            v-if="actionRows.length"
+            class="dbc-actions-table"
+            :columns="actionColumns"
+            :data="actionRows"
+            :row-key="(row) => row.id"
+            :single-line="false"
+            :bordered="false"
+            :scroll-x="680"
+          />
+          <GEmpty v-else :description="t('actions_empty')" />
         </GCard>
       </section>
     </template>
@@ -401,8 +432,11 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
-import { GCard, GInput, GStatusBadge, GSwitch } from '@gameap/ui'
+import { computed, h, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { GCard, GDataTable, GEmpty, GIcon, GInput, GStatusBadge, GSwitch } from '@gameap/ui'
+import Alert from './ui/Alert.vue'
+import Select from './ui/Select.vue'
+import { naive } from './ui/naive.js'
 import CommandsEditor from './CommandsEditor.vue'
 import EventsEditor from './EventsEditor.vue'
 import GuildFields from './GuildFields.vue'
@@ -415,6 +449,7 @@ import {
   allChannelOptions, buildGuildsSection, guildDraftOf, guildLabel, newGuildDraft,
 } from './models.js'
 
+const naiveUI = naive()
 const tabs = ['inicio', 'servers', 'guilds', 'notices', 'events', 'commands', 'bot']
 const BUILTIN_COMMANDS = ['servers', 'status', 'start', 'stop', 'restart', 'players', 'rcon', 'help']
 
@@ -423,6 +458,9 @@ const loading = ref(true)
 const loadError = ref(false)
 const message = ref('')
 const messageKind = ref('hint')
+const saving = ref(false)
+const applying = ref(false)
+const refreshing = ref(false)
 
 const revision = ref(0)
 const seeded = ref(false)
@@ -652,6 +690,22 @@ const actionRows = computed(() => {
   })
 })
 
+const actionColumns = computed(() => [
+  { title: t('action_time'), key: 'timeText', width: 170 },
+  { title: t('action_kind'), key: 'kindLabel', width: 170 },
+  {
+    title: t('action_status'),
+    key: 'statusLabel',
+    width: 130,
+    render: (row) => h(GStatusBadge, { color: row.color, text: row.statusLabel }),
+  },
+  {
+    title: t('action_detail'),
+    key: 'detail',
+    render: (row) => h('span', { class: 'dbc-action-detail' }, row.detail || '—'),
+  },
+])
+
 // --- load / save --------------------------------------------------------------------
 
 function resetDrafts() {
@@ -688,6 +742,7 @@ let statusBusy = false
 async function loadStatus() {
   if (statusBusy) return
   statusBusy = true
+  refreshing.value = true
   try {
     const data = await getStatus()
     status.value = {
@@ -703,6 +758,7 @@ async function loadStatus() {
     statusError.value = true
   } finally {
     statusBusy = false
+    refreshing.value = false
     statusTick.value += 1
   }
 }
@@ -781,6 +837,7 @@ async function loadBridge() {
 
 async function saveSection(section, value) {
   message.value = ''
+  saving.value = true
   try {
     await putSection(section, value)
     postAction('sync_now').catch(() => {})
@@ -789,6 +846,8 @@ async function saveSection(section, value) {
     await load()
   } catch (err) {
     flash('error', `${t('error')}: ${err.message}`)
+  } finally {
+    saving.value = false
   }
 }
 
@@ -805,8 +864,14 @@ async function queueAction(kind) {
   }
 }
 
-function applyNow() {
-  return queueAction('sync_now')
+async function applyNow() {
+  if (applying.value) return
+  applying.value = true
+  try {
+    return await queueAction('sync_now')
+  } finally {
+    applying.value = false
+  }
 }
 
 function reregisterCommands() {

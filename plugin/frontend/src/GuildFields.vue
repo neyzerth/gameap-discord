@@ -1,12 +1,13 @@
 <template>
   <div class="dbc-guild-fields">
     <div class="dbc-row">
-      <label class="dbc-field">
-        <span>{{ t('feed_channel') }}</span>
-        <select v-if="channelOptions.length" v-model="guild.feedChannelId" class="dbc-input" :aria-label="t('feed_channel')">
-          <option value="">{{ t('feed_channel_none') }}</option>
-          <option v-for="c in feedOptions" :key="c.value" :value="c.value">{{ c.label }}</option>
-        </select>
+      <Field :label="t('feed_channel')">
+        <Select
+          v-if="channelOptions.length"
+          v-model:value="guild.feedChannelId"
+          :options="feedOptions"
+          :placeholder="t('feed_channel_none')"
+        />
         <GInput
           v-else
           v-model:value="guild.feedChannelId"
@@ -14,24 +15,13 @@
           :placeholder="t('no_meta_channels')"
           :aria-label="t('feed_channel')"
         />
-      </label>
-      <label class="dbc-field dbc-narrow">
-        <span>{{ t('locale') }}</span>
-        <select v-model="guild.locale" class="dbc-input" :aria-label="t('locale')">
-          <option value="">{{ t('inherit') }}</option>
-          <option value="en">en</option>
-          <option value="es-MX">es-MX</option>
-          <option v-if="extraLocale" :value="extraLocale">{{ extraLocale }}</option>
-        </select>
-      </label>
-      <label class="dbc-field dbc-narrow">
-        <span>{{ t('admin_bypass') }}</span>
-        <select v-model="guild.adminBypass" class="dbc-input" :aria-label="t('admin_bypass')">
-          <option value="">{{ t('inherit') }}</option>
-          <option value="true">{{ t('yes') }}</option>
-          <option value="false">{{ t('no') }}</option>
-        </select>
-      </label>
+      </Field>
+      <Field :label="t('locale')" narrow>
+        <Select v-model:value="guild.locale" :options="localeOptions" :placeholder="t('inherit')" />
+      </Field>
+      <Field :label="t('admin_bypass')" narrow>
+        <Select v-model:value="guild.adminBypass" :options="boolOptions" :placeholder="t('inherit')" />
+      </Field>
     </div>
 
     <div class="dbc-field dbc-block">
@@ -70,10 +60,12 @@
     <div class="dbc-field dbc-block">
       <span>{{ t('command_roles') }}</span>
       <div v-for="(row, index) in guild.commandRoles" :key="index" class="dbc-line">
-        <select v-model="row.command" class="dbc-input dbc-narrow" :aria-label="t('command')">
-          <option value="">{{ t('command') }}</option>
-          <option v-for="name in commandChoices(row.command)" :key="name" :value="name">{{ name }}</option>
-        </select>
+        <Select
+          v-model:value="row.command"
+          class="dbc-command-select"
+          :options="commandOptionsFor(row.command)"
+          :placeholder="t('command')"
+        />
         <ChipPicker
           v-model="row.roleIds"
           :options="roleOptions"
@@ -81,10 +73,14 @@
           :manual-placeholder="t('no_meta_roles')"
           :placeholder="t('pick_role')"
         />
-        <GButton color="red" size="small" @click="guild.commandRoles.splice(index, 1)">{{ t('remove') }}</GButton>
+        <GButton color="red" size="small" @click="guild.commandRoles.splice(index, 1)">
+          <GIcon name="trash" class="dbc-btn-icon" />
+          {{ t('remove') }}
+        </GButton>
       </div>
       <div class="dbc-actions">
         <GButton color="white" size="small" @click="guild.commandRoles.push({ command: '', roleIds: [] })">
+          <GIcon name="plus" class="dbc-btn-icon" />
           {{ t('add_assignment') }}
         </GButton>
       </div>
@@ -94,8 +90,10 @@
 
 <script setup>
 import { computed } from 'vue'
-import { GInput, GSwitch } from '@gameap/ui'
+import { GIcon, GInput, GSwitch } from '@gameap/ui'
 import ChipPicker from './ChipPicker.vue'
+import Field from './ui/Field.vue'
+import Select from './ui/Select.vue'
 import { t } from './i18n.js'
 import { guildMetaOf } from './models.js'
 
@@ -131,6 +129,20 @@ const extraLocale = computed(() => {
   return current && !['', 'en', 'es-MX'].includes(current) ? current : ''
 })
 
+const localeOptions = computed(() => {
+  const options = [
+    { value: 'en', label: 'en' },
+    { value: 'es-MX', label: 'es-MX' },
+  ]
+  if (extraLocale.value) options.push({ value: extraLocale.value, label: extraLocale.value })
+  return options
+})
+
+const boolOptions = computed(() => [
+  { value: 'true', label: t('yes') },
+  { value: 'false', label: t('no') },
+])
+
 function toggleServer(value, on) {
   const list = props.guild.servers
   const index = list.indexOf(value)
@@ -138,9 +150,9 @@ function toggleServer(value, on) {
   if (!on && index !== -1) list.splice(index, 1)
 }
 
-function commandChoices(current) {
+function commandOptionsFor(current) {
   const names = [...props.commandNames]
   if (current && !names.includes(current)) names.push(current)
-  return names
+  return names.map((name) => ({ value: name, label: name }))
 }
 </script>

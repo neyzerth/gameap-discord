@@ -3,43 +3,33 @@
     <p class="dbc-hint">{{ t('commands_hint') }}</p>
 
     <div class="dbc-actions dbc-toolbar">
-      <label class="dbc-field">
-        <span>{{ t('guild') }}</span>
-        <select v-model="selectedGuild" class="dbc-input" :aria-label="t('guild')">
-          <option v-for="g in guildOptions" :key="g.value" :value="g.value">{{ g.label }}</option>
-        </select>
-      </label>
-      <label class="dbc-field">
-        <span>{{ t('new_command') }}</span>
+      <Field :label="t('guild')">
+        <Select v-model:value="selectedGuild" :options="guildOptions" :clearable="false" />
+      </Field>
+      <Field :label="t('new_command')">
         <GInput v-model:value="newName" size="small" placeholder="mi-comando" :aria-label="t('new_command')" />
-      </label>
-      <GButton color="white" size="small" :disabled="!canAdd" @click="addCommand">{{ t('add_command') }}</GButton>
+      </Field>
+      <GButton color="white" size="small" :disabled="!canAdd" @click="addCommand">
+        <GIcon name="plus" class="dbc-btn-icon" />
+        {{ t('add_command') }}
+      </GButton>
     </div>
-    <p v-if="addError" class="dbc-error">{{ addError }}</p>
+    <Alert v-if="addError" type="error" :text="addError" />
 
-    <p v-if="!guildOptions.length" class="dbc-hint">{{ t('no_guilds') }}</p>
-    <p v-else-if="!Object.keys(commandsForGuild).length" class="dbc-hint">{{ t('no_commands') }}</p>
+    <GEmpty v-if="!guildOptions.length" :description="t('no_guilds')" />
+    <GEmpty v-else-if="!Object.keys(commandsForGuild).length" :description="t('no_commands')" />
 
     <GCard v-for="(command, name) in commandsForGuild" :key="selectedGuild + ':' + name" :title="'/' + name">
       <div class="dbc-row">
-        <label class="dbc-field">
-          <span>{{ t('description') }}</span>
+        <Field :label="t('description')">
           <GInput v-model:value="command.description" size="small" :aria-label="t('description')" />
-        </label>
-        <label class="dbc-field dbc-narrow">
-          <span>{{ t('server') }}</span>
-          <select v-model="command.server" class="dbc-input" :aria-label="t('server')">
-            <option value="">{{ t('no_server') }}</option>
-            <option v-for="s in serverOptions" :key="s.value" :value="s.value">{{ s.label }}</option>
-          </select>
-        </label>
-        <label class="dbc-field dbc-narrow">
-          <span>{{ t('mode') }}</span>
-          <select v-model="command.mode" class="dbc-input" :aria-label="t('mode')">
-            <option value="single">{{ t('mode_single') }}</option>
-            <option value="sub">{{ t('mode_subcommands') }}</option>
-          </select>
-        </label>
+        </Field>
+        <Field :label="t('server')" narrow>
+          <Select v-model:value="command.server" :options="serverOptions" :placeholder="t('no_server')" />
+        </Field>
+        <Field :label="t('mode')" narrow>
+          <Select v-model:value="command.mode" :options="modeOptions" :clearable="false" />
+        </Field>
         <label class="dbc-switch">
           <GSwitch v-model:value="command.ephemeral" size="small" />
           <span>{{ t('ephemeral') }}</span>
@@ -56,16 +46,15 @@
         <h4 class="dbc-subhead">{{ t('subcommands') }}</h4>
         <div v-for="(sub, index) in command.subcommands" :key="index" class="dbc-subcard">
           <div class="dbc-row">
-            <label class="dbc-field dbc-narrow">
-              <span>{{ t('subcommand_name') }}</span>
+            <Field :label="t('subcommand_name')" narrow>
               <GInput v-model:value="sub.name" size="small" :aria-label="t('subcommand_name')" />
-            </label>
-            <label class="dbc-field">
-              <span>{{ t('description') }}</span>
+            </Field>
+            <Field :label="t('description')">
               <GInput v-model:value="sub.description" size="small" :aria-label="t('description')" />
-            </label>
+            </Field>
             <div class="dbc-actions">
               <GButton color="red" size="small" @click="command.subcommands.splice(index, 1)">
+                <GIcon name="trash" class="dbc-btn-icon" />
                 {{ t('remove') }}
               </GButton>
             </div>
@@ -74,25 +63,35 @@
         </div>
         <div class="dbc-actions">
           <GButton color="white" size="small" @click="command.subcommands.push(newSubcommandDraft())">
+            <GIcon name="plus" class="dbc-btn-icon" />
             {{ t('add_subcommand') }}
           </GButton>
         </div>
       </template>
 
       <div class="dbc-actions" style="margin-top: 10px">
-        <GButton color="red" size="small" @click="removeCommand(name)">{{ t('remove') }}</GButton>
+        <GButton color="red" size="small" @click="removeCommand(name)">
+          <GIcon name="trash" class="dbc-btn-icon" />
+          {{ t('remove') }}
+        </GButton>
       </div>
     </GCard>
 
     <div class="dbc-actions">
-      <GButton color="green" size="small" :disabled="!guildOptions.length" @click="save">{{ t('save') }}</GButton>
+      <GButton color="green" size="small" :disabled="!guildOptions.length" @click="save">
+        <GIcon name="save" class="dbc-btn-icon" />
+        {{ t('save') }}
+      </GButton>
     </div>
   </div>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { GCard, GInput, GSwitch } from '@gameap/ui'
+import { GCard, GEmpty, GIcon, GInput, GSwitch } from '@gameap/ui'
+import Alert from './ui/Alert.vue'
+import Field from './ui/Field.vue'
+import Select from './ui/Select.vue'
 import CommandTargetEditor from './CommandTargetEditor.vue'
 import { t } from './i18n.js'
 import {
@@ -111,6 +110,11 @@ const draft = ref({})
 const selectedGuild = ref('')
 const newName = ref('')
 const addError = ref('')
+
+const modeOptions = computed(() => [
+  { value: 'single', label: t('mode_single') },
+  { value: 'sub', label: t('mode_subcommands') },
+])
 
 const commandsForGuild = computed(() => draft.value?.[selectedGuild.value] ?? {})
 const canAdd = computed(() => {
