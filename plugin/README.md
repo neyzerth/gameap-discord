@@ -52,7 +52,7 @@ The page uses the panel's own components (`GInput`, `GSwitch`, `GButton`, `GStat
 `NInputNumber`, `NDatePicker`, `NFormItem`, `NAlert` and `NTabs` read from the panel's global
 `window.NaiveUI` through the `frontend/src/ui/` wrappers), so dropdowns, inputs, alerts, tabs and
 tables match the rest of the panel. There are no raw JSON editors: every section is parsed into
-forms.
+forms. The **Servers** tab also shows an invite card to add the bot to another Discord server: the link is built from the application id the bot reports in its presence.
 
 - **Start** (*Inicio*): bot status (online/offline, version, applied revision, "Apply now" when the
   bot is behind) and, until the onboarding is finished, the onboarding wizard: connect the bot
