@@ -3,10 +3,13 @@
 One repository for the **GameAP Discord** integration:
 
 - `plugin/` — GameAP panel plugin **Discord Bot Config** (plugin id `discordconfig`): Go WASM
-  (`main.go`, `http.go`, `store.go`, `ui.go`) + Vue page in `plugin/frontend/`. Control plane:
-  configuration, onboarding, bot presence, action queue, notice sources.
-- `bot/` — Discord bot: Node 22 ESM + discord.js v14 (`bot/src/`). Discord runtime: slash
-  commands, player feed, scheduled events, relay of notices from other plugins.
+  (`main.go`, `http.go`, `store.go`, `control.go`, `ui.go`) + Vue page in `plugin/frontend/`.
+  Control plane: the only place the bot is configured (onboarding, presence, action inbox,
+  notice sources).
+- `bot/` — Discord bot: Node 22 ESM + discord.js v14 (`bot/src/`). Discord runtime: 8 slash
+  commands (`servers status players start stop restart rcon help`), player feed, scheduled events,
+  relay of notices from other plugins. The bot never configures anything: no runtime overrides,
+  no config-writing commands.
 - `scripts/` — `check-docs.mjs` (docs links/anchors/leaks) and `check-version.mjs`.
 - `contract/` — JSON contracts between the plugin and the bot (bundle, presence, inbox, notices).
 - `docs/` and `bot/docs/` — documentation in **English** (single language, no mirrors);

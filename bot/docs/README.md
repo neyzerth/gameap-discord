@@ -10,9 +10,10 @@ channel whenever a player joins or leaves. Configuration and presence live in th
 ## How it works in 30 seconds
 
 1. The **Discord Bot Config** GameAP plugin (`discordconfig`) is the single source of truth: the
-   servers, guilds, custom commands, scheduled events, notice sources and runtime overrides live in
-   `gameap-storage` and are edited at **Admin → Discord Bot** in the panel.
-2. The bot connects outbound to Discord over the **gateway** (WebSocket) and exposes its 10 slash
+   servers, guilds, custom commands, scheduled events and notice sources live in
+   `gameap-storage` and are edited at **Admin → Discord Bot** in the panel. The bot configures
+   nothing: every setting is edited in the panel.
+2. The bot connects outbound to Discord over the **gateway** (WebSocket) and exposes its 8 slash
    commands; every command talks to the **GameAP panel HTTP API** with a **PAT** (API key).
 3. The panel asks its **daemon** to run the actions and the RCON; the bot **never** opens game
    ports or speaks RCON directly.
@@ -45,7 +46,7 @@ flowchart LR
 
   U -- "gateway WebSocket<br/>interactions" --> BOT
   BOT -- "PAT: GET /config<br/>PAT: GET /notices" --> PLG
-  BOT -- "bridge token: /bot/ping<br/>/bot/inbox · /bot/ack · /bot/overrides" --> PLG
+  BOT -- "bridge token: /bot/ping<br/>/bot/inbox · /bot/ack" --> PLG
   BOT -- "join/leave and notice embeds" --> CH
 ```
 
@@ -54,7 +55,7 @@ flowchart LR
 | Document | Read it to learn… |
 |---|---|
 | [architecture.md](architecture.md) | How the pieces connect, the flow of a command and of the watcher, and **why** each design decision was made |
-| [commands.md](commands.md) | The 10 commands: options, permissions, which embed they return and which errors they can raise |
+| [commands.md](commands.md) | The 8 commands: options, permissions, which embed they return and which errors they can raise |
 | [custom-commands.md](custom-commands.md) | Extra per-guild commands defined in the panel's `commands` section, one RCON command each |
 | [configuration.md](configuration.md) | Environment variables, the panel plugin sections, `state.json`, locale resolution and hot reload |
 | [feed.md](feed.md) | How the watcher detects joins/leaves and how it avoids false announcements |
@@ -96,8 +97,6 @@ configuration files and no fallback files.
 | `lastInboxId` | Last panel inbox action id processed |
 | `events.sent` (optional) | Scheduled messages already posted or given up on |
 
-Runtime overrides from `/feed` and `/language` are stored as `overrides.feeds` and
-`overrides.locales` in the panel plugin's bundle, not in local files.
 
 ## Glossary
 

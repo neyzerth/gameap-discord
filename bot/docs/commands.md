@@ -1,6 +1,6 @@
 # Commands
 
-The 10 commands are registered **globally** (a single source, see
+The 8 commands are registered **globally** (a single source, see
 [architecture.md](architecture.md#design-decisions-and-rationale)) and work in any guild where the
 bot is present. All declare `setContexts(Guild)`: they do not work over DM.
 
@@ -26,8 +26,6 @@ flowchart LR
 | `/stop <server>` | server | operators | public (confirmation) | `POST /stop` |
 | `/restart <server>` | server | operators | public (confirmation) | `POST /restart` |
 | `/rcon <server> <command>` | server, command | operators | public | `POST /rcon` |
-| `/feed <server> <state>` | server, on\|off | operators | public | `POST /bot/overrides` (kind `feeds`, bridge token) |
-| `/language [locale]` | locale | operators | public | `POST /bot/overrides` (kind `locales`, bridge token) |
 | `/help [command]` | command | everyone | public | commands loaded in memory |
 
 `<server>` accepts the panel **id** (`8`) or the **alias** from the panel plugin's `servers`
@@ -35,9 +33,13 @@ section (`mc-survival`); the comparison ignores case. On commands with `autocomp
 dropdown only offers the game servers **visible in that guild** (from the panel's `guilds`
 section).
 
-Practical difference: **the info commands require no permission** (anyone in the Discord server can
-look), while the control/server ones do go through `guardOperator()` — with the command name, so
-each of them can have its own roles.
+Practical difference: **the information commands** (`/servers`, `/status`, `/players`) **and
+`/help` require no permission** (anyone in the Discord server can look), while the gated commands —
+`/start`, `/stop`, `/restart` (through `runControl()`) and `/rcon` (directly) — go through
+`guardOperator()` with the command name, so each of them can have its own roles.
+
+`GATED_COMMANDS` in `src/registry.js` is exactly `start`, `stop`, `restart` and `rcon`; a test
+(`src/gating.test.js`) keeps it in sync with the sources that actually call the guard.
 
 ## Who can run what
 
@@ -147,58 +149,6 @@ of the control commands).
   `/rcon mc-survival whitelist list`.
 - The output goes in a code block and is cut at **1800 characters**.
 - If the command produces no output: *"RCON command sent (no output)."*
-
-## `/feed <server> on|off`
-
-Subscribes **the channel where you run it** (not the whole Discord server) to the join/leave feed of
-that game server. The override is persisted through the panel plugin
-(`POST /api/plugins/discordconfig/bot/overrides`, kind `feeds`, key `<guildId>:<serverId>`) and
-applied in memory immediately; overrides are stored in the panel bundle, not in local files.
-
-- `on` → activates and points at the current channel.
-- `off` → silences that game server in that guild.
-- A new subscription starts **quiet**: the first notice arrives with the next real join/leave, not
-  with the people already inside (see [feed.md](feed.md)).
-- Clear the override in the plugin's **Overrides** tab to fall back to the panel's guild
-  configuration (`feeds` / `feedChannelId`).
-
-## `/language`
-
-Shows or changes the language the bot uses **in this Discord server** (per guild, not per user).
-Operators only (`guardOperator()`).
-
-- Without `locale` → shows the current effective language and where it comes from.
-- `locale:en` / `locale:es-MX` → sets the guild override.
-- `locale:auto` → clears the override (`null`) and goes back to the panel's configured language.
-- The `locale` parameter has **autocomplete** with the offered values: `en`, `es-MX`, `auto`.
-- The override lives in the panel bundle's `overrides.locales` (written through
-  `POST /bot/overrides`, kind `locales`, key `<guildId>`) and applies in memory without restarting.
-
-The effective language is resolved **once per guild**: `/language` override → the panel guild's
-`locale` → the panel `defaults.locale` → English (bot base language). There is no environment
-default. A value with no catalog entry is ignored, and a regional variant (`es-AR`, `es-419`) is
-served by the catalog of its language (`es-MX`).
-
-The reply embed shows:
-
-| Field | Meaning |
-|---|---|
-| `Current` | The effective language right now |
-| `Setting from` | Where it comes from: `/language` (Discord) \| the panel guild config \| the panel defaults \| bot base language |
-| `Available` | The language labels the bot knows |
-
-For example (in the language the guild is using):
-
-```
-Current:      es-MX
-Setting from: /language (Discord)
-Available:    en, es-MX
-Footer:       Use `/language locale:es-MX` to change it, or `locale:auto` to go back to the configured language.
-```
-
-The language is **per guild**: every guild where the bot is present can have its own, and
-everything the bot writes in Discord — embeds, notices, help, ephemeral errors, buttons — follows
-that language; command names stay in English. Details in [i18n.md](i18n.md).
 
 ## `/help [command]`
 

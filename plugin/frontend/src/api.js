@@ -31,13 +31,6 @@ export function putSection(section, value) {
   })
 }
 
-export function putOverride(kind, key, value) {
-  return request(`${BASE}/admin/overrides`, {
-    method: 'PUT',
-    body: JSON.stringify({ kind, key, value }),
-  })
-}
-
 export function getBridge() {
   return request(`${BASE}/admin/bridge`)
 }

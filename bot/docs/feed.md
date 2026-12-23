@@ -6,7 +6,7 @@ The feed is the only part of the bot that does **not** respond to a command: a b
 
 Every `POLL_INTERVAL_MS` (20 s by default) the watcher polls the servers from `pollTargets()` (those with `announce: true` or `pluginNotices: true` in the panel's `servers` section), **once per server**, regardless of how many channels are watching it.
 
-**Who receives a notice**: only the guilds that can *see* that game server. `servers` in the panel's `guilds` section is the single allowlist — a guild that does not list the server gets nothing, even when it has a `feedChannelId` (and `/feed` would refuse that server anyway, since it resolves through the same list). Inside a guild that does see it, the channel is the runtime `/feed` override (panel `overrides.feeds`) → `feeds[<server>]` → `feedChannelId`.
+**Who receives a notice**: only the guilds that can *see* that game server. `servers` in the panel's `guilds` section is the allowlist (when the guild leaves it unset, it sees every configured server) — a guild that does not list the server gets nothing, even when it has a `feedChannelId`. Inside a guild that does see it, the channel comes from the panel's guild config: `feeds[<server>]` if set, otherwise `feedChannelId` (a field the guild leaves unset inherits from `defaults`), and the server must have `announce: true` in the panel's `servers` section. The bot has no command that changes any of this: feed settings live only in the panel.
 
 ```mermaid
 sequenceDiagram
@@ -74,7 +74,7 @@ When the server restarts, Minecraft rotates `latest.log` and starts a new one: t
 |---|---|---|
 | First poll of a server (`initialized: false`) | **Silence**, the list is stored as-is | Otherwise the bot startup would announce "5 joined" to everyone |
 | The poll fails (`unknown = true`) | **Silence** until it responds again, and no departures are announced | Don't invent "everyone left" because the panel/RCON failed |
-| Server freshly subscribed with `/feed on` | **Silence** the first time (baseline per subscription) | Avoids the "everyone joined" when opening a new channel |
+| Guild newly subscribed to a server's feed (first notice for that guild/server pair) | **Silence** the first time (baseline per subscription) | Avoids the "everyone joined" when enabling a feed in a guild |
 | Bot restarted | **Silence** (the state is on disk, so it keeps what it knew) | Without persistent state, every restart looked like a stampede |
 | Server shut down (`processActive: false`) | **Silence** | A shutdown is not "players left" |
 | No changes between two polls | Nothing is sent | No noise |
@@ -123,9 +123,11 @@ PY
 docker restart gameap-bot
 ```
 
-**Silence a channel**: `/feed mc-survival off` in that channel.
-**Move the feed to another channel**: `/feed mc-survival on` in the new channel (the override points to the channel where you ran it).
-**Back to the panel guild config**: clear the `"<guild>:<server>"` override in the plugin's **Overrides** tab.
+**Silence a feed in a channel**: remove the guild's feed channel in the panel (**Guilds → Feed
+channel**, or the `feeds[<server>]` entry), or turn off **Announce players** (`announce`) for that
+server.
+**Move the feed to another channel**: change the feed channel in the panel's **Guilds** tab;
+saving applies with hot reload (no restart).
 
 ## Inactivity auto-stop notices
 
@@ -145,7 +147,7 @@ See [configuration.md](configuration.md) for the `notices` section.
 
 | Symptom | Likely cause | What to check |
 |---|---|---|
-| Nothing ever arrives at the channel | Missing `announce: true` or the guild has no `feedTarget()` | Container `logs`: look for `baseline server 8`; and `/feed` with `on`; check the panel guild config |
+| Nothing ever arrives at the channel | Missing `announce: true`, the server is not in the guild's `servers` allowlist, or the guild has no `feedChannelId` / `feeds[<server>]` | Container `logs`: look for `baseline server 8`; check the panel's **Servers** and **Guilds** tabs |
 | One notice arrived and then nothing | Nobody actually joined/left | Try `/players mc-survival` |
 | The channel floods with notices on startup | State deleted and server shut down | Check `data/state.json` (it must exist with `players`) |
 | `does not support listing players` | The game doesn't support `list` via RCON | Normal: that server can't have a feed unless it uses `logPath` |

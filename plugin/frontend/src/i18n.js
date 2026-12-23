@@ -3,7 +3,7 @@
 const DICT = {
   en: {
     title: 'Discord Bot Config',
-    intro: 'Source of truth for the GameAP Discord bot. The bot polls this configuration every 30 s with its PAT; runtime overrides written by /feed and /language are stored here too.',
+    intro: 'Source of truth for the GameAP Discord bot. The bot polls this configuration every 30 s with its PAT and applies changes without restarting.',
     loading: 'Loading…',
     load_error: 'Could not load the configuration',
     saved: 'Saved',
@@ -28,7 +28,6 @@ const DICT = {
     tab_guilds: 'Guilds',
     tab_events: 'Events',
     tab_commands: 'Commands',
-    tab_overrides: 'Overrides',
     tab_bridge: 'Bot access',
 
     servers_hint: 'Game servers the bot knows, with the alias used in commands and the Discord behavior of each one.',
@@ -118,16 +117,6 @@ const DICT = {
     type_integer: 'Integer',
     type_boolean: 'Boolean',
 
-    overrides_hint: 'Runtime overrides written by the bot commands. They win over the base configuration for these keys; clearing one restores the base value.',
-    kind: 'Kind',
-    target: 'Target',
-    value: 'Value',
-    clear: 'Clear',
-    no_overrides: 'No runtime overrides.',
-    kind_feeds: 'Feed',
-    kind_locales: 'Language',
-    on: 'on',
-    off: 'off',
     hours_short: '{hours} h',
     warn_short: 'warn {minutes} min',
 
@@ -244,7 +233,7 @@ const DICT = {
   },
   es: {
     title: 'Configuración del bot de Discord',
-    intro: 'Fuente de verdad del bot de Discord de GameAP. El bot consulta esta configuración cada 30 s con su PAT; los overrides de ejecución de /feed y /language también se guardan aquí.',
+    intro: 'Fuente de verdad del bot de Discord de GameAP. El bot consulta esta configuración cada 30 s con su PAT y aplica los cambios sin reiniciar.',
     loading: 'Cargando…',
     load_error: 'No se pudo cargar la configuración',
     saved: 'Guardado',
@@ -269,7 +258,6 @@ const DICT = {
     tab_guilds: 'Guilds',
     tab_events: 'Eventos',
     tab_commands: 'Comandos',
-    tab_overrides: 'Overrides',
     tab_bridge: 'Acceso del bot',
 
     servers_hint: 'Servidores de juego que conoce el bot, con el alias que se usa en los comandos y el comportamiento de cada uno en Discord.',
@@ -359,16 +347,6 @@ const DICT = {
     type_integer: 'Entero',
     type_boolean: 'Booleano',
 
-    overrides_hint: 'Overrides de ejecución escritos por los comandos del bot. Ganan sobre la configuración base en estas claves; al limpiar uno vuelve el valor base.',
-    kind: 'Tipo',
-    target: 'Objetivo',
-    value: 'Valor',
-    clear: 'Limpiar',
-    no_overrides: 'Sin overrides de ejecución.',
-    kind_feeds: 'Feed',
-    kind_locales: 'Idioma',
-    on: 'encendido',
-    off: 'apagado',
     hours_short: '{hours} h',
     warn_short: 'aviso {minutes} min',
 

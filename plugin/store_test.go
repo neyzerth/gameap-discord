@@ -143,11 +143,34 @@ func TestRemovedLegacySectionsRejected(t *testing.T) {
 	if err := b.ApplySection("power", json.RawMessage(`{"enabled":true}`)); err == nil {
 		t.Fatal("applying the power section must fail")
 	}
-	if err := b.ApplyOverride("autostop", "9", json.RawMessage(`{"hours":2}`)); err == nil {
-		t.Fatal("the autostop override kind must be rejected since 1.0")
-	}
 	if b.Revision != 0 {
 		t.Fatalf("rejected legacy writes must not bump the revision, got %d", b.Revision)
+	}
+}
+
+func TestStripLegacyOverrides(t *testing.T) {
+	const withOverrides = `{"schemaVersion":1,"revision":77,"seeded":true,
+	  "sections":{"servers":{},"guilds":{}},
+	  "overrides":{"feeds":{"111:9":{"on":true}},"locales":{"111":"es-MX"}}}`
+	cleaned, had, err := stripLegacyOverrides([]byte(withOverrides))
+	if err != nil || !had {
+		t.Fatalf("strip must report the overrides member: had=%v err=%v", had, err)
+	}
+	if strings.Contains(string(cleaned), "overrides") {
+		t.Fatalf("cleaned document still has overrides: %s", cleaned)
+	}
+	var b Bundle
+	if err := json.Unmarshal(cleaned, &b); err != nil {
+		t.Fatal(err)
+	}
+	if b.Revision != 77 || !b.Seeded || len(b.Sections) != 2 {
+		t.Fatalf("cleaned document lost data: %+v", b)
+	}
+	if _, had2, err := stripLegacyOverrides(cleaned); err != nil || had2 {
+		t.Fatalf("second strip must be a no-op: had=%v err=%v", had2, err)
+	}
+	if _, _, err := stripLegacyOverrides([]byte("{not json")); err == nil {
+		t.Fatal("invalid JSON must be an error")
 	}
 }
 
@@ -164,11 +187,6 @@ func TestMigrateLegacyStripsRemovedFeatures(t *testing.T) {
     "commands": {},
     "power": {"enabled": true, "nut": {"ups": "cyberpower"}},
     "event": {}
-  },
-  "overrides": {
-    "feeds": {"111:9": {"on": true}},
-    "autostop": {"9": {"hours": 2, "warnMinutes": 15}},
-    "locales": {"111": "es-MX"}
   }
 }`
 	var b Bundle
@@ -184,9 +202,6 @@ func TestMigrateLegacyStripsRemovedFeatures(t *testing.T) {
 	if _, ok := b.Sections["power"]; ok {
 		t.Fatal("sections.power must be removed")
 	}
-	if _, ok := b.Overrides["autostop"]; ok {
-		t.Fatal("overrides.autostop must be removed")
-	}
 	if strings.Contains(string(b.Sections[SectionServers]), "autoStop") {
 		t.Fatalf("servers must lose the autoStop key: %s", b.Sections[SectionServers])
 	}
@@ -199,12 +214,6 @@ func TestMigrateLegacyStripsRemovedFeatures(t *testing.T) {
 	}
 	if servers["11"]["alias"] != "sotf" {
 		t.Fatalf("untouched server entries must survive: %v", servers["11"])
-	}
-	if string(compactJSON(b.Overrides[OverrideFeeds]["111:9"])) != `{"on":true}` {
-		t.Fatalf("feeds override must survive, got %s", b.Overrides[OverrideFeeds]["111:9"])
-	}
-	if string(b.Overrides[OverrideLocales]["111"]) != `"es-MX"` {
-		t.Fatalf("locales override must survive, got %s", b.Overrides[OverrideLocales]["111"])
 	}
 	if b.SchemaVersion != SchemaVersion {
 		t.Fatalf("schemaVersion must be normalized to %d, got %d", SchemaVersion, b.SchemaVersion)
@@ -308,67 +317,10 @@ func TestApplySectionRejectsInvalid(t *testing.T) {
 	}
 }
 
-func TestOverrides(t *testing.T) {
-	b := NewBundle()
-	steps := []struct {
-		kind, key, value string
-	}{
-		{OverrideFeeds, "1:9", `{"on":true,"channelId":"155"}`},
-		{OverrideFeeds, "1:11", `false`},
-		{OverrideLocales, "1", `"es-MX"`},
-		{OverrideLocales, "2", `"en"`},
-	}
-	for i, step := range steps {
-		if err := b.ApplyOverride(step.kind, step.key, json.RawMessage(step.value)); err != nil {
-			t.Fatalf("step %d: %v", i, err)
-		}
-	}
-	if b.Revision != 4 {
-		t.Fatalf("expected revision 4, got %d", b.Revision)
-	}
-	if string(b.Overrides[OverrideFeeds]["1:11"]) != "false" {
-		t.Fatalf("unexpected feeds override: %s", b.Overrides[OverrideFeeds]["1:11"])
-	}
-	// null deletes and bumps; deleting a missing key does nothing.
-	if err := b.ApplyOverride(OverrideLocales, "2", json.RawMessage(`null`)); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := b.Overrides[OverrideLocales]["2"]; ok {
-		t.Fatal("override should have been deleted")
-	}
-	if b.Revision != 5 {
-		t.Fatalf("delete should bump the revision, got %d", b.Revision)
-	}
-	if err := b.ApplyOverride(OverrideLocales, "2", json.RawMessage(`null`)); err != nil {
-		t.Fatal(err)
-	}
-	if b.Revision != 5 {
-		t.Fatalf("deleting a missing key must not bump the revision, got %d", b.Revision)
-	}
-}
-
-func TestOverridesValidation(t *testing.T) {
-	b := NewBundle()
-	cases := []struct{ kind, key, value string }{
-		{OverrideFeeds, "9", `true`},
-		{OverrideFeeds, "1:9", `{"on":"yes"}`},
-		{OverrideFeeds, "1:9", `{"channelId":123}`},
-		{OverrideLocales, "x", `"es-MX"`},
-		{OverrideLocales, "1", `"es_MX!"`},
-		{OverrideLocales, "1", `5`},
-		{"other", "1", `true`},
-	}
-	for i, tc := range cases {
-		if err := b.ApplyOverride(tc.kind, tc.key, json.RawMessage(tc.value)); err == nil {
-			t.Errorf("case %d (%s %s=%s): expected an error", i, tc.kind, tc.key, tc.value)
-		}
-	}
-}
-
 func TestSeed(t *testing.T) {
 	b := NewBundle()
 	// Missing required sections.
-	if err := b.Seed(map[string]json.RawMessage{SectionServers: json.RawMessage(`{}`)}, nil); err == nil {
+	if err := b.Seed(map[string]json.RawMessage{SectionServers: json.RawMessage(`{}`)}); err == nil {
 		t.Fatal("seed without guilds should fail")
 	}
 
@@ -376,10 +328,7 @@ func TestSeed(t *testing.T) {
 		SectionServers: json.RawMessage(sampleServers),
 		SectionGuilds:  json.RawMessage(sampleGuilds),
 	}
-	overrides := map[string]map[string]json.RawMessage{
-		OverrideLocales: {"1": json.RawMessage(`"es-MX"`)},
-	}
-	if err := b.Seed(sections, overrides); err != nil {
+	if err := b.Seed(sections); err != nil {
 		t.Fatal(err)
 	}
 	if !b.Seeded || b.Revision != 1 {
@@ -388,26 +337,17 @@ func TestSeed(t *testing.T) {
 	if string(b.Sections[SectionCommands]) != `{}` || string(b.Sections[SectionEvent]) != `{}` {
 		t.Fatalf("missing sections must default to {}: %s %s", b.Sections[SectionCommands], b.Sections[SectionEvent])
 	}
-	if string(b.Overrides[OverrideLocales]["1"]) != `"es-MX"` {
-		t.Fatalf("locale override not stored: %s", b.Overrides[OverrideLocales]["1"])
-	}
-	if _, ok := b.Overrides[OverrideFeeds]; !ok {
-		t.Fatal("feeds override map must exist after seed")
+	if strings.Contains(string(mustJSON(b)), "overrides") {
+		t.Fatalf("the bundle must not carry overrides anymore: %s", mustJSON(b))
 	}
 }
 
-func TestSeedRejectsBadOverride(t *testing.T) {
-	b := NewBundle()
-	err := b.Seed(
-		map[string]json.RawMessage{SectionServers: json.RawMessage(`{}`), SectionGuilds: json.RawMessage(`{}`)},
-		map[string]map[string]json.RawMessage{OverrideLocales: {"x": json.RawMessage(`"es-MX"`)}},
-	)
-	if err == nil {
-		t.Fatal("expected an error for a non-numeric locale override key")
+func mustJSON(v any) []byte {
+	out, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
 	}
-	if b.Seeded {
-		t.Fatal("a rejected seed must leave the bundle unseeded")
-	}
+	return out
 }
 
 func TestNoticesSectionValidation(t *testing.T) {
@@ -478,7 +418,7 @@ func TestMigrationAddsNoticesDefault(t *testing.T) {
 func TestNormalizeFillsMaps(t *testing.T) {
 	var b Bundle
 	b.Normalize()
-	if len(b.Sections) != len(sectionNames) || len(b.Overrides) != len(overrideNames) {
+	if len(b.Sections) != len(sectionNames) {
 		t.Fatalf("normalize did not fill the maps: %+v", b)
 	}
 	for _, name := range sectionNames {

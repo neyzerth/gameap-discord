@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 const {
-  __setConfig, guildConfig, resolveServer, canUseServer, feedTarget, isAnnounceOn, pollTargets, setOverrides,
-  pluginNoticesEnabled, localeFor, localeSource, setLocaleOverrides, applyPluginNotices, noticeSources,
+  __setConfig, guildConfig, resolveServer, canUseServer, feedTarget, isAnnounceOn, pollTargets,
+  pluginNoticesEnabled, localeFor, localeSource, applyPluginNotices, noticeSources,
 } = await import('./config.js');
 const { t } = await import('./i18n/index.js');
 
@@ -21,7 +21,6 @@ const GUILDS = {
 };
 
 __setConfig(SERVERS, GUILDS);
-setOverrides({});
 
 test('unknown guild falls back to defaults', () => {
   const cfg = guildConfig('nope');
@@ -54,16 +53,6 @@ test('feed target resolution: per-server channel, then guild channel, then none'
   assert.equal(isAnnounceOn('g1', '2'), false);
 });
 
-test('runtime /feed override can enable another server and pick a channel', () => {
-  setOverrides({ 'g2:2': { on: true, channelId: 'chan-x' } });
-  assert.equal(feedTarget('g2', '2'), 'chan-x');
-
-  setOverrides({ 'g1:8': { on: false } });
-  assert.equal(feedTarget('g1', '8'), null);
-
-  setOverrides({});
-});
-
 test('a guild only receives the feed of the servers it can see', () => {
   __setConfig(
     { 8: { announce: true }, 2: { announce: true } },
@@ -75,25 +64,10 @@ test('a guild only receives the feed of the servers it can see', () => {
       },
     },
   );
-  setOverrides({});
-
   assert.equal(feedTarget('g1', '8'), 'chan');
   assert.equal(feedTarget('g1', '2'), null, 'server 2 is not in the g1 allowlist');
   assert.equal(feedTarget('g2', '2'), 'chan2', 'g2 sees every server');
 
-  setOverrides({});
-  __setConfig(SERVERS, GUILDS);
-});
-
-test('an override cannot force a feed for a server the guild cannot see', () => {
-  __setConfig(
-    { 2: { announce: false } },
-    { defaults: {}, guilds: { g1: { servers: ['8'], feedChannelId: 'chan' } } },
-  );
-  setOverrides({ 'g1:2': { on: true, channelId: 'chan-x' } });
-  assert.equal(feedTarget('g1', '2'), null);
-
-  setOverrides({});
   __setConfig(SERVERS, GUILDS);
 });
 
@@ -107,40 +81,32 @@ test('poll targets include servers with plugin notices even without announce', (
   __setConfig(SERVERS, GUILDS);
 });
 
-test('locale resolution: /language override > guild > defaults > base', () => {
-  setLocaleOverrides({});
+test('locale resolution: guild > defaults > base', () => {
   assert.equal(localeFor('g1'), 'es-MX'); // the guild sets its own language
   assert.equal(localeSource('g1'), 'guild');
   assert.equal(localeFor('g2'), 'en'); // no guild value: falls back to defaults
   assert.equal(localeSource('g2'), 'defaults');
 
-  setLocaleOverrides({ g1: 'en' }); // what /language would write
-  assert.equal(localeFor('g1'), 'en');
-  assert.equal(localeSource('g1'), 'override');
-  setLocaleOverrides({});
-});
-
-test('an unsupported locale is skipped, never half-served', () => {
-  setLocaleOverrides({ g1: 'de', g2: 'klingon' });
-  assert.equal(localeFor('g1'), 'es-MX', 'the override is ignored, the guild value applies');
-
   __setConfig(SERVERS, { defaults: {}, guilds: { g2: {} } });
   assert.equal(localeFor('g2'), 'en', 'no locale anywhere: base language');
   assert.equal(localeSource('g2'), 'base');
-
   __setConfig(SERVERS, GUILDS);
-  setLocaleOverrides({});
+});
+
+test('an unsupported locale is skipped, never half-served', () => {
+  __setConfig(SERVERS, { defaults: { locale: 'en' }, guilds: { g1: { locale: 'de' }, g2: { locale: 'klingon' } } });
+  assert.equal(localeFor('g1'), 'en', 'the unsupported value is ignored, defaults apply');
+  assert.equal(localeSource('g1'), 'defaults');
+  assert.equal(localeFor('g2'), 'en');
+  __setConfig(SERVERS, GUILDS);
 });
 
 test('locale tags are tolerated in any case or separator, region variants resolve', () => {
-  setLocaleOverrides({ g1: 'es_mx' });
+  __setConfig(SERVERS, { defaults: {}, guilds: { g1: { locale: 'es_mx' }, g2: { locale: 'es-AR' } } });
   assert.equal(localeFor('g1'), 'es-MX');
-
-  setLocaleOverrides({ g1: 'es-AR' });
-  assert.equal(localeFor('g1'), 'es-AR', 'the tag the user asked for is kept');
-  assert.equal(t(localeFor('g1'), 'errors.commandFailed', { message: 'boom' }), 'El comando falló: boom');
-
-  setLocaleOverrides({});
+  assert.equal(localeFor('g2'), 'es-AR', 'the tag the user asked for is kept');
+  assert.equal(t(localeFor('g2'), 'errors.commandFailed', { message: 'boom' }), 'El comando falló: boom');
+  __setConfig(SERVERS, GUILDS);
 });
 
 test('pluginNoticesEnabled follows the server pluginNotices flag', () => {

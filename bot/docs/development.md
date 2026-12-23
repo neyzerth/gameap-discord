@@ -26,7 +26,6 @@ src/
   presence.js        presence heartbeat to POST /api/plugins/discordconfig/bot/ping
   inbox.js           panel action inbox: send_message, sync_now, reregister_commands
   notices.js         relay of notices from other plugins (idle, stopped, message)
-  overrides.js       /feed and /language override writes through POST /bot/overrides
   permissions.js     isOperator(member, command) from commandRoles / operatorRoleIds (+ Administrator bypass)
   command-permissions.js  pure Discord-side overwrites for the gated commands
   check-permissions.js    read-only audit of the per-guild grants (npm run check:permissions)
@@ -47,11 +46,11 @@ src/
     commands.js      localizes descriptions and options (names stay English)
     discord-locales.js  our tags -> Discord's (es-MX -> es-419)
     locales/         en.json (defines every key), es-MX.json
-  commands/          10 commands: help.js, servers.js, status.js, players.js, start.js,
-                     stop.js, restart.js, rcon.js, feed.js, language.js
-  *.test.js          state, config, config-source, presence, inbox, notices, overrides,
+  commands/          8 commands: help.js, servers.js, status.js, players.js, start.js,
+                     stop.js, restart.js, rcon.js
+  *.test.js          state, config, config-source, presence, inbox, notices,
                      permissions, gating, command-permissions, custom-commands, events,
-                     logfeed, help, language, i18n, coverage
+                     logfeed, help, i18n, coverage
 docs/                this documentation
 ```
 
@@ -132,11 +131,11 @@ it one-to-one. To add a language:
 3. `npm test` — the parity guards catch missing/extra keys, keys the code asks for that do not
    exist, and user-facing strings that leaked back into the code.
 4. `npm run deploy` to publish the localizations.
-5. Use `/language locale:<tag>` in a guild or set the locale in the panel's guilds section.
+5. Set the locale in the panel's **Guilds** tab (`guilds.guilds["<GUILD_ID>"].locale`) or in
+   `defaults.locale`.
 
-The language is **per guild**; `/language locale:auto` clears the override and the guild falls
-back to the panel's guild locale, `defaults`, then English. See [i18n.md](i18n.md) for the full
-detail.
+The language is **per guild** and configured only in the panel: the guild's locale, then `defaults`,
+then English. See [i18n.md](i18n.md) for the full detail.
 
 ## Tests
 
@@ -150,12 +149,10 @@ detail.
 | `presence.test.js` | presence payload shape, periodic publish and disabled-without-token |
 | `inbox.test.js` | inbox draining after `lastInboxId`, `send_message`, `sync_now`, `reregister_commands`, ack and expiry |
 | `notices.test.js` | notice polling per source, cursor persistence, `idle`/`stopped`/`message` embeds, explicit channel and `pluginNotices` switch |
-| `overrides.test.js` | `/feed` and `/language` writes: panel plugin mode with the bridge token, local application when the write fails or no token |
 | `custom-commands.test.js` / `custom-commands-register.test.js` | custom command validation/rendering and per-guild registration/clearing |
 | `events.test.js` | scheduled events: normalization, due/expired, grace window, sent marks |
 | `logfeed.test.js` | log-file player parsing and baseline behavior |
 | `help.test.js` | that **all** commands have help and a category, `usageOf()` per command, that embeds build, and `/help` autocomplete |
-| `language.test.js` | `/language` contract: show, set, `auto` to clear, unknown locale, autocomplete |
 | `i18n.test.js` | `t()`/`plural()` behavior, locale resolution and fallbacks, catalog completeness, Discord locale mapping |
 | `coverage.test.js` | every key the code asks for exists in the base catalog; no user-facing string left in the code |
 

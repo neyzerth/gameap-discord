@@ -20,13 +20,8 @@ const (
 	SectionNotices  = "notices"
 )
 
-const (
-	OverrideFeeds   = "feeds"
-	OverrideLocales = "locales"
-)
-
-// Contract versions shared with the bot (1.0): the bundle schema version the
-// bot understands and the oldest bot version that can apply it.
+// Contract versions shared with the bot: the bundle schema version the bot
+// understands and the oldest bot version that can apply it.
 const (
 	SchemaVersion = 1
 	MinBotVersion = "1.0.0"
@@ -144,7 +139,6 @@ func ValidateDiscordMeta(raw json.RawMessage) error {
 
 var (
 	sectionNames       = []string{SectionServers, SectionGuilds, SectionCommands, SectionEvent, SectionNotices}
-	overrideNames      = []string{OverrideFeeds, OverrideLocales}
 	reDigits           = regexp.MustCompile(`^[0-9]+$`)
 	reName             = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
 	reAlias            = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
@@ -152,8 +146,8 @@ var (
 	reLocaleTag        = regexp.MustCompile(`^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})?$`)
 	reUnsafeRCON       = regexp.MustCompile(`[\r\n;]`)
 	builtinCommandName = map[string]bool{
-		"feed": true, "servers": true, "status": true, "start": true, "stop": true,
-		"restart": true, "players": true, "rcon": true, "language": true, "help": true,
+		"servers": true, "status": true, "start": true, "stop": true,
+		"restart": true, "players": true, "rcon": true, "help": true,
 	}
 )
 
@@ -161,11 +155,10 @@ var (
 // Sections are raw JSON objects so unknown keys written by newer bot versions
 // survive a round trip through the panel untouched.
 type Bundle struct {
-	SchemaVersion int                                   `json:"schemaVersion"`
-	Revision      int64                                 `json:"revision"`
-	Seeded        bool                                  `json:"seeded"`
-	Sections      map[string]json.RawMessage            `json:"sections"`
-	Overrides     map[string]map[string]json.RawMessage `json:"overrides"`
+	SchemaVersion int                        `json:"schemaVersion"`
+	Revision      int64                      `json:"revision"`
+	Seeded        bool                       `json:"seeded"`
+	Sections      map[string]json.RawMessage `json:"sections"`
 }
 
 // NewBundle returns an empty, seeded=false document with all keys present.
@@ -173,13 +166,9 @@ func NewBundle() Bundle {
 	b := Bundle{
 		SchemaVersion: SchemaVersion,
 		Sections:      map[string]json.RawMessage{},
-		Overrides:     map[string]map[string]json.RawMessage{},
 	}
 	for _, name := range sectionNames {
 		b.Sections[name] = json.RawMessage(`{}`)
-	}
-	for _, kind := range overrideNames {
-		b.Overrides[kind] = map[string]json.RawMessage{}
 	}
 	return b
 }
@@ -194,12 +183,6 @@ func (b *Bundle) MigrateLegacy() bool {
 	for name := range b.Sections {
 		if !knownSection(name) {
 			delete(b.Sections, name)
-			changed = true
-		}
-	}
-	for kind := range b.Overrides {
-		if !knownOverrideKind(kind) {
-			delete(b.Overrides, kind)
 			changed = true
 		}
 	}
@@ -267,6 +250,27 @@ func stripServerAutoStop(raw json.RawMessage) (json.RawMessage, bool) {
 	return next, true
 }
 
+// stripLegacyOverrides removes the top-level "overrides" member (runtime
+// overrides written by /feed and /language) from a stored bundle document.
+// Those commands were removed in 1.1: the bot only configures nothing; the
+// panel sections are the single source of truth. It reports whether the
+// document carried an overrides member so the caller can bump the revision.
+func stripLegacyOverrides(raw []byte) (json.RawMessage, bool, error) {
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, false, err
+	}
+	if _, ok := doc["overrides"]; !ok {
+		return raw, false, nil
+	}
+	delete(doc, "overrides")
+	out, err := json.Marshal(doc)
+	if err != nil {
+		return nil, false, err
+	}
+	return out, true, nil
+}
+
 func (b *Bundle) Normalize() {
 	b.SchemaVersion = SchemaVersion
 	if b.Sections == nil {
@@ -275,14 +279,6 @@ func (b *Bundle) Normalize() {
 	for _, name := range sectionNames {
 		if len(bytes.TrimSpace(b.Sections[name])) == 0 {
 			b.Sections[name] = json.RawMessage(`{}`)
-		}
-	}
-	if b.Overrides == nil {
-		b.Overrides = map[string]map[string]json.RawMessage{}
-	}
-	for _, kind := range overrideNames {
-		if b.Overrides[kind] == nil {
-			b.Overrides[kind] = map[string]json.RawMessage{}
 		}
 	}
 }
@@ -311,36 +307,9 @@ func (b *Bundle) ApplySection(name string, raw json.RawMessage) error {
 	return nil
 }
 
-// ApplyOverride sets (or, for a JSON null, deletes) one runtime override.
-func (b *Bundle) ApplyOverride(kind, key string, raw json.RawMessage) error {
-	b.Normalize()
-	if err := ValidateOverrideKey(kind, key); err != nil {
-		return err
-	}
-	store := b.Overrides[kind]
-	if isJSONNull(raw) {
-		if _, ok := store[key]; !ok {
-			return nil
-		}
-		delete(store, key)
-		b.Revision++
-		return nil
-	}
-	if err := ValidateOverride(kind, raw); err != nil {
-		return err
-	}
-	next := compactJSON(bytes.TrimSpace(raw))
-	if prev, ok := store[key]; ok && bytes.Equal(bytes.TrimSpace(prev), next) {
-		return nil
-	}
-	store[key] = next
-	b.Revision++
-	return nil
-}
-
 // Seed replaces the whole document with an imported configuration. Servers and
 // guilds are required; the remaining sections default to {} when absent.
-func (b *Bundle) Seed(sections map[string]json.RawMessage, overrides map[string]map[string]json.RawMessage) error {
+func (b *Bundle) Seed(sections map[string]json.RawMessage) error {
 	for _, required := range []string{SectionServers, SectionGuilds} {
 		if _, ok := sections[required]; !ok {
 			return fmt.Errorf("section %q is required", required)
@@ -349,19 +318,6 @@ func (b *Bundle) Seed(sections map[string]json.RawMessage, overrides map[string]
 	for name, raw := range sections {
 		if err := ValidateSection(name, raw); err != nil {
 			return err
-		}
-	}
-	for kind, entries := range overrides {
-		if !knownOverrideKind(kind) {
-			return fmt.Errorf("unknown override kind %q", kind)
-		}
-		for key, raw := range entries {
-			if err := ValidateOverrideKey(kind, key); err != nil {
-				return err
-			}
-			if err := ValidateOverride(kind, raw); err != nil {
-				return err
-			}
 		}
 	}
 
@@ -373,25 +329,9 @@ func (b *Bundle) Seed(sections map[string]json.RawMessage, overrides map[string]
 			b.Sections[name] = json.RawMessage(`{}`)
 		}
 	}
-	for _, kind := range overrideNames {
-		next := map[string]json.RawMessage{}
-		for key, raw := range overrides[kind] {
-			next[key] = compactJSON(bytes.TrimSpace(raw))
-		}
-		b.Overrides[kind] = next
-	}
 	b.Seeded = true
 	b.Revision++
 	return nil
-}
-
-func knownOverrideKind(kind string) bool {
-	for _, name := range overrideNames {
-		if name == kind {
-			return true
-		}
-	}
-	return false
 }
 
 // --- JSON helpers ---------------------------------------------------------------
@@ -977,66 +917,4 @@ func parseEventAt(value string) bool {
 		}
 	}
 	return false
-}
-
-// --- Overrides validation --------------------------------------------------------
-
-// ValidateOverrideKey checks the key shape for an override kind.
-func ValidateOverrideKey(kind, key string) error {
-	switch kind {
-	case OverrideFeeds:
-		parts := strings.Split(key, ":")
-		if len(parts) != 2 || !reDigits.MatchString(parts[0]) || !reDigits.MatchString(parts[1]) {
-			return fmt.Errorf("feeds override key (%q) must be <guildId>:<serverId>", key)
-		}
-	case OverrideLocales:
-		if !reDigits.MatchString(key) {
-			return fmt.Errorf("%s override key (%q) must be a numeric id", kind, key)
-		}
-	default:
-		return fmt.Errorf("unknown override kind %q", kind)
-	}
-	return nil
-}
-
-// ValidateOverride checks the value shape for an override kind. A JSON null is
-// handled by the caller as a delete and never reaches here.
-func ValidateOverride(kind string, raw json.RawMessage) error {
-	switch kind {
-	case OverrideFeeds:
-		trimmed := bytes.TrimSpace(raw)
-		if bytes.Equal(trimmed, []byte("true")) || bytes.Equal(trimmed, []byte("false")) {
-			return nil
-		}
-		entry, err := objectOf(raw, "feeds override")
-		if err != nil {
-			return fmt.Errorf("feeds override must be true, false or an object {on, channelId}")
-		}
-		if v, ok := entry["on"]; ok {
-			if _, err := boolOf(v, "feeds override.on"); err != nil {
-				return err
-			}
-		}
-		if v, ok := entry["channelId"]; ok && !isJSONNull(v) {
-			channel, err := stringOf(v, "feeds override.channelId")
-			if err != nil {
-				return err
-			}
-			if !reDigits.MatchString(channel) {
-				return fmt.Errorf("feeds override.channelId (%q) must be a numeric channel id", channel)
-			}
-		}
-		return nil
-	case OverrideLocales:
-		tag, err := stringOf(raw, "locales override")
-		if err != nil {
-			return fmt.Errorf("locales override must be a language tag string")
-		}
-		if !reLocaleTag.MatchString(tag) {
-			return fmt.Errorf("locales override (%q) is not a language tag like es-MX or en", tag)
-		}
-		return nil
-	default:
-		return fmt.Errorf("unknown override kind %q", kind)
-	}
 }

@@ -23,7 +23,6 @@ test('usage strings are built from the command options', () => {
   assert.equal(usageOf(commands.get('servers')), '/servers');
   assert.equal(usageOf(commands.get('start')), '/start <server>');
   assert.equal(usageOf(commands.get('rcon')), '/rcon <server> <command>');
-  assert.equal(usageOf(commands.get('feed')), '/feed <server> <state>');
   assert.equal(usageOf(commands.get('help')), '/help [command]');
 });
 

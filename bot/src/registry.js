@@ -9,7 +9,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 export const COMMANDS_DIR = join(here, 'commands');
 
 // Commands that go through the operator guard: guardOperator() directly
-// (`/rcon`, `/feed`, `/language`) or via runControl()
+// (`/rcon`) or via runControl()
 // (`/start`, `/stop`, `/restart`), both in src/control.js. Two things follow
 // from this list: the deploy hides them from non-admins
 // (`default_member_permissions: "0"`) and `src/check-permissions.js` reports,
@@ -23,8 +23,6 @@ export const GATED_COMMANDS = Object.freeze([
   'stop',
   'restart',
   'rcon',
-  'feed',
-  'language',
 ]);
 
 export const isGated = (name) => GATED_COMMANDS.includes(name);

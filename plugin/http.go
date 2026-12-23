@@ -29,11 +29,12 @@ const (
 	botTokenHeader = "X-Bot-Token"
 )
 
-// GetHTTPRoutes publishes the plugin's API. The bot reads /config and writes its
-// runtime overrides to /bot/*; those two accept a PAT (RequiresAuth without
-// AdminOnly) and the /bot/* routes additionally require the bridge token. The
-// admin routes (editing the configuration, rotating the token) are AdminOnly and
-// used by the plugin page with a panel session.
+// GetHTTPRoutes publishes the plugin's API. The bot reads /config and posts its
+// presence and inbox acknowledgements to /bot/*; those routes accept a PAT
+// (RequiresAuth without AdminOnly) and additionally require the bridge token.
+// The admin routes (editing the configuration, inbox actions, status, onboarding,
+// rotating the token) are AdminOnly and used by the plugin page with a panel
+// session.
 func (p *DiscordBotPlugin) GetHTTPRoutes(
 	_ context.Context,
 	_ *pluginproto.GetHTTPRoutesRequest,
@@ -45,7 +46,7 @@ func (p *DiscordBotPlugin) GetHTTPRoutes(
 				Methods:      []string{http.MethodGet},
 				RequiresAuth: true,
 				AdminOnly:    false,
-				Description:  "The bot configuration bundle (sections + overrides + revision)",
+				Description:  "The bot configuration bundle (schemaVersion, revision, sections)",
 			},
 			{
 				Path:         "/admin/config",
@@ -60,13 +61,6 @@ func (p *DiscordBotPlugin) GetHTTPRoutes(
 				RequiresAuth: true,
 				AdminOnly:    true,
 				Description:  "Replace the whole configuration with an imported bundle",
-			},
-			{
-				Path:         "/admin/overrides",
-				Methods:      []string{http.MethodPut},
-				RequiresAuth: true,
-				AdminOnly:    true,
-				Description:  "Set or clear one runtime override",
 			},
 			{
 				Path:         "/admin/bridge",
@@ -95,13 +89,6 @@ func (p *DiscordBotPlugin) GetHTTPRoutes(
 				RequiresAuth: true,
 				AdminOnly:    true,
 				Description:  "Read or update the onboarding wizard progress",
-			},
-			{
-				Path:         "/bot/overrides",
-				Methods:      []string{http.MethodPost},
-				RequiresAuth: true,
-				AdminOnly:    false,
-				Description:  "Set or clear one runtime override (bot, bridge token required)",
 			},
 			{
 				Path:         "/bot/ping",
@@ -167,11 +154,6 @@ func (p *DiscordBotPlugin) HandleHTTPRequest(
 		default:
 			return jsonError(http.StatusMethodNotAllowed, "method not allowed"), nil
 		}
-	case "/admin/overrides":
-		if req.Method != http.MethodPut {
-			return jsonError(http.StatusMethodNotAllowed, "method not allowed"), nil
-		}
-		return p.handlePutOverride(ctx, req.Body)
 	case "/admin/bridge":
 		switch req.Method {
 		case http.MethodGet:
@@ -181,14 +163,6 @@ func (p *DiscordBotPlugin) HandleHTTPRequest(
 		default:
 			return jsonError(http.StatusMethodNotAllowed, "method not allowed"), nil
 		}
-	case "/bot/overrides":
-		if req.Method != http.MethodPost {
-			return jsonError(http.StatusMethodNotAllowed, "method not allowed"), nil
-		}
-		if resp, ok := checkBotToken(ctx, req); !ok {
-			return resp, nil
-		}
-		return p.handlePutOverride(ctx, req.Body)
 	case "/bot/ping":
 		if req.Method != http.MethodPost {
 			return jsonError(http.StatusMethodNotAllowed, "method not allowed"), nil
@@ -223,15 +197,8 @@ type sectionRequest struct {
 	Value   json.RawMessage `json:"value"`
 }
 
-type overrideRequest struct {
-	Kind  string          `json:"kind"`
-	Key   string          `json:"key"`
-	Value json.RawMessage `json:"value"`
-}
-
 type importRequest struct {
-	Sections  map[string]json.RawMessage            `json:"sections"`
-	Overrides map[string]map[string]json.RawMessage `json:"overrides"`
+	Sections map[string]json.RawMessage `json:"sections"`
 }
 
 // handleGetConfig returns the whole document. `discord` is derived from the
@@ -495,7 +462,7 @@ func (p *DiscordBotPlugin) handleImport(ctx context.Context, body []byte) (*plug
 	if err != nil {
 		return jsonError(http.StatusInternalServerError, "cannot read the configuration"), nil
 	}
-	if err := bundle.Seed(input.Sections, input.Overrides); err != nil {
+	if err := bundle.Seed(input.Sections); err != nil {
 		return jsonError(http.StatusUnprocessableEntity, err.Error()), nil
 	}
 	if err := saveBundle(ctx, bundle); err != nil {
@@ -503,40 +470,6 @@ func (p *DiscordBotPlugin) handleImport(ctx context.Context, body []byte) (*plug
 	}
 	logger.Info("discord bot configuration imported", "revision", bundle.Revision)
 	return jsonResponse(http.StatusOK, map[string]any{"revision": bundle.Revision, "seeded": true}), nil
-}
-
-func (p *DiscordBotPlugin) handlePutOverride(ctx context.Context, body []byte) (*pluginproto.HTTPResponse, error) {
-	var input overrideRequest
-	if err := json.Unmarshal(body, &input); err != nil {
-		return jsonError(http.StatusBadRequest, "invalid JSON body"), nil
-	}
-	if input.Kind == "" || input.Key == "" {
-		return jsonError(http.StatusBadRequest, "kind and key are required"), nil
-	}
-	if input.Value == nil {
-		return jsonError(http.StatusBadRequest, "value is required (use null to clear)"), nil
-	}
-	// Validate before loading so a null (delete) still checks its key shape.
-	if err := ValidateOverrideKey(input.Kind, input.Key); err != nil {
-		return jsonError(http.StatusUnprocessableEntity, err.Error()), nil
-	}
-	if !isJSONNull(input.Value) {
-		if err := ValidateOverride(input.Kind, input.Value); err != nil {
-			return jsonError(http.StatusUnprocessableEntity, err.Error()), nil
-		}
-	}
-
-	bundle, err := loadBundle(ctx)
-	if err != nil {
-		return jsonError(http.StatusInternalServerError, "cannot read the configuration"), nil
-	}
-	if err := bundle.ApplyOverride(input.Kind, input.Key, input.Value); err != nil {
-		return jsonError(http.StatusUnprocessableEntity, err.Error()), nil
-	}
-	if err := saveBundle(ctx, bundle); err != nil {
-		return jsonError(http.StatusInternalServerError, "cannot save the override"), nil
-	}
-	return jsonResponse(http.StatusOK, map[string]any{"revision": bundle.Revision}), nil
 }
 
 func (p *DiscordBotPlugin) handleGetBridge(ctx context.Context) (*pluginproto.HTTPResponse, error) {
@@ -645,17 +578,28 @@ func loadBundle(ctx context.Context) (Bundle, error) {
 	if !found {
 		return NewBundle(), nil
 	}
-	var bundle Bundle
-	if err := json.Unmarshal(raw, &bundle); err != nil {
+	cleaned, hadOverrides, err := stripLegacyOverrides(raw)
+	if err != nil {
 		return NewBundle(), errors.New("stored configuration is not valid JSON")
 	}
-	if bundle.MigrateLegacy() {
+	var bundle Bundle
+	if err := json.Unmarshal(cleaned, &bundle); err != nil {
+		return NewBundle(), errors.New("stored configuration is not valid JSON")
+	}
+	changed := bundle.MigrateLegacy()
+	if hadOverrides && !changed {
+		// The dropped "overrides" member is invisible after unmarshaling, so
+		// bump the revision here to let the bot notice the cleaned document.
+		bundle.Revision++
+		changed = true
+	}
+	if changed {
 		// Persist the cleaned document (and its bumped revision) once so the
 		// bot sees the migration. A failed save still serves the cleaned data.
 		if err := saveBundle(ctx, bundle); err != nil {
 			logger.Warn("cannot persist the migrated configuration", slog.String("error", err.Error()))
 		} else {
-			logger.Info("legacy configuration migrated (power/autostop removed)", slog.Int64("revision", bundle.Revision))
+			logger.Info("legacy configuration migrated (power/autostop/overrides removed)", slog.Int64("revision", bundle.Revision))
 		}
 	}
 	return bundle, nil

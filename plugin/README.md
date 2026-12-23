@@ -69,8 +69,6 @@ the panel. There are no raw JSON editors: every section is parsed into forms.
 - **Commands**: structured editor per guild — description, server, ephemeral/hidden, single command
   or subcommands, RCON template lines and typed options. The bot re-registers each guild's set on
   its next applied revision.
-- **Overrides**: the runtime overrides the bot wrote (`/feed`, `/language`) with readable
-  targets/values and a button to clear one.
 - **Bot** (*Bot access*): the bridge token (works over plain HTTP via a copy fallback,
   rotate/regenerate), presence details (tag, application id, guilds, latency, applied revision) and
   the last actions of the inbox with their outcome.
@@ -87,15 +85,13 @@ routes require a panel admin session; `/bot/*` requires both the PAT and the bri
 
 | Route | Methods | Auth | Purpose |
 |---|---|---|---|
-| `/config` | GET | session or PAT | The bundle: `schemaVersion`, `revision`, `seeded`, `minBotVersion`, `sections{servers,guilds,commands,event,notices}`, `overrides{feeds,locales}`, plus read-only `presence` and `discord` (guild/channel/role names derived from the presence) |
+| `/config` | GET | session or PAT | The bundle: `schemaVersion`, `revision`, `seeded`, `minBotVersion`, `sections{servers,guilds,commands,event,notices}`, plus read-only `presence` and `discord` (guild/channel/role names derived from the presence) |
 | `/admin/config` | PUT | admin | `{section, value}` — validate and replace one section |
 | `/admin/import` | POST | admin | Replace the whole bundle |
-| `/admin/overrides` | PUT | admin | `{kind, key, value}` — set one override (`value: null` clears it) |
 | `/admin/actions` | POST | admin | Queue a panel → bot action: `send_message` (`{channelId, title?, text?}`), `sync_now`, `reregister_commands` |
 | `/admin/status` | GET | admin | `{presence, inbox, onboarding, plugin:{version, minBotVersion, schemaVersion}}` |
 | `/admin/onboarding` | GET, PUT | admin | Read or update the wizard progress: `{done?, skipped?, testOk?}` |
 | `/admin/bridge` | GET, POST | admin | Read or rotate the bridge token |
-| `/bot/overrides` | POST | PAT + bridge token | Set/clear one runtime override (used by `/feed` and `/language`) |
 | `/bot/ping` | POST | PAT + bridge token | Bot presence heartbeat (version, app id, guilds/channels/roles, latency, applied revision) |
 | `/bot/inbox` | GET | PAT + bridge token | Queued actions after `?after=<id>` |
 | `/bot/ack` | POST | PAT + bridge token | Acknowledge one executed action: `{id, ok, error?, result?}` |
@@ -106,7 +102,7 @@ routes require a panel admin session; `/bot/*` requires both the PAT and the bri
 
 | Key | Content |
 |---|---|
-| `bundle` | The configuration document (`schemaVersion`, `revision`, `seeded`, `sections`, `overrides`). The revision bumps on every change so the bot notices; identical writes are skipped. |
+| `bundle` | The configuration document (`schemaVersion`, `revision`, `seeded`, `sections`). The revision bumps on every change so the bot notices; identical writes are skipped. |
 | `presence` | Last bot heartbeat (overwritten by `/bot/ping`; never bumps the bundle revision). |
 | `inbox` | Panel → bot action queue: `{nextId, items}` (last 50; actions expire after 10 minutes). |
 | `onboarding` | Wizard progress: `{doneAt, testOkAt, skippedAt}`. |
@@ -119,11 +115,13 @@ template `{}` placeholders vs options, RCON template safety — no `;` or line b
 dates/content and the notices sources (`notices.sources` plugin ids). Presence, inbox and onboarding
 have their own validators in `control.go`.
 
-On upgrade from 0.2.x the plugin migrates the stored document once: the `power` section, the
-`autostop` override kind and each server's `autoStop` block are removed, the `notices` section gets
-its default (`autostop` enabled when some server has plugin notices on) and the revision bumps.
-Those features now live in their own plugins (Idle Auto-Stop, and a future power plugin); the bot
-only relays their notices.
+On upgrade the plugin migrates the stored document once per change and bumps the revision: from
+0.2.x it drops the `power` section, the `autostop` override kind and each server's `autoStop`
+block; from 1.0.x it drops the top-level `overrides` member (the bot no longer configures anything
+or writes runtime overrides: `/feed` and `/language` were removed, feed channel/language/announce
+are edited in the Guilds and Servers tabs only). The `notices` section gets its default (`autostop`
+enabled when some server has plugin notices on). Those removed features live in their own plugins
+(Idle Auto-Stop, and a future power plugin); the bot only relays their notices.
 
 ## Security notes
 

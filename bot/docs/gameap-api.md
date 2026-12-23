@@ -56,11 +56,10 @@ embed (`Daemon task #123`) and follows the state via `status` for up to 120 s.
 
 | Method and route | Auth | Returns / purpose |
 |---|---|---|
-| `GET /api/plugins/discordconfig/config` | PAT | The config bundle: `schemaVersion`, `revision`, `seeded`, `minBotVersion`, `sections` (`servers`, `guilds`, `commands`, `event`, `notices`), `overrides` (`feeds`, `locales`), `discord` |
+| `GET /api/plugins/discordconfig/config` | PAT | The config bundle: `schemaVersion`, `revision`, `seeded`, `sections` (`servers`, `guilds`, `commands`, `event`, `notices`), plus read-only `minBotVersion`, `discord` (guild/channel/role names for the page) and `presence` (last heartbeat or `null`) |
 | `POST /api/plugins/discordconfig/bot/ping` | PAT + `X-Bot-Token` | Presence heartbeat: version, app id, guilds/channels/roles, latency, `appliedRevision` |
 | `GET /api/plugins/discordconfig/bot/inbox?after=<id>` | PAT + `X-Bot-Token` | Queued panel actions (`send_message`, `sync_now`, `reregister_commands`) |
 | `POST /api/plugins/discordconfig/bot/ack` | PAT + `X-Bot-Token` | Acknowledge an action (`{ id, ok, error, result }`) |
-| `POST /api/plugins/discordconfig/bot/overrides` | PAT + `X-Bot-Token` | Set/clear one runtime override (`{ kind: "feeds" \| "locales", key, value }`) |
 | `GET /api/plugins/{pluginId}/notices` | PAT | Notices published by other plugins (e.g. Idle Auto-Stop): `{ items: [ { id, kind, at, server_id, channel_id, ... } ] }`. Returns an empty list when the plugin is absent or the id is invalid |
 
 ## Why there are no webhooks

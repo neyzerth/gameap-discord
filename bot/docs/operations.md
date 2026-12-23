@@ -24,7 +24,7 @@ npm test                                   # the suite, must pass before deployi
 npm run deploy                             # registers the GLOBAL commands (gated ones hidden)
 npm run check:permissions                  # read-only audit: what each guild still has to grant
 docker compose pull && docker compose up -d
-docker logs -f gameap-bot                  # "loaded 10 commands" + "logged in as ... — N guild(s)"
+docker logs -f gameap-bot                  # "loaded 8 commands" + "logged in as ... — N guild(s)"
 ```
 
 There is **no configuration file to copy or mount**: servers, guilds, custom commands, events and
@@ -36,7 +36,7 @@ the configuration from the panel after it logs in; if the plugin has not been se
 Expected startup log:
 
 ```text
-loaded 10 commands
+loaded 8 commands
 logged in as gameap-bot#1234 — 2 guild(s)
 config from the panel plugin applied (revision 12)
 ```
@@ -56,17 +56,29 @@ Details in the `compose.yaml` that are not cosmetic:
   panel; otherwise leave `logPath` empty and the feed uses RCON.
 - `logging` with `max-size: 10m` / `max-file: 3` — the log doesn't grow unchecked.
 
+## Upgrading from 1.0.x to 1.1.0 (bot + plugin)
+
+1. Upload the 1.1.0 `discordconfig.wasm` in the panel (in-place update). On the first load the stored
+   bundle is migrated once: the leftover top-level `overrides` member is dropped and the revision is
+   bumped.
+2. Update the bot image (`ghcr.io/neyzerth/gameap-discord:1.1.0` or `:latest`):
+   `docker compose pull && docker compose up -d`. No `.env` changes.
+3. Re-register the global commands once (`docker exec gameap-bot node src/deploy-commands.js`, or
+   `npm run deploy` from the host) so Discord drops the removed feed and language commands.
+4. The feed and the language now come only from the panel: check **Servers → Announce players**,
+   **Guilds → Feed channel** and the guild's **Language**.
+
 ## Upgrading from 0.x (bot + plugin 1.0)
 
 1. **Upgrade the panel plugin first**: upload/activate the 1.0 `discordconfig.wasm`. On its first
-   load it migrates the stored bundle, dropping legacy 0.x sections/overrides and per-server blocks,
+   load it migrates the stored bundle, dropping legacy 0.x sections and per-server blocks,
    and bumps the revision.
 2. **Then update the bot image** (`docker compose pull && docker compose up -d`). Configure the new
    `.env`: `BOT_CONFIG_TOKEN` from the plugin's **Bot access** tab, plus the final variables in
    [configuration.md](configuration.md#environment-variables). Legacy 0.x environment variables are
    no longer read.
 3. Move the servers and guilds into the panel page if they existed only in local files; remove the
-   old config mount and local data overrides from the host. Only `data/state.json` is used.
+   old config mount and legacy local state files from the host. Only `data/state.json` is used.
 4. Re-register the built-in commands if the command set changed (`npm run deploy`) and verify
    `/servers` plus the bot presence in the panel page.
 
@@ -76,7 +88,7 @@ Details in the `compose.yaml` that are not cosmetic:
 cd /opt/gameap-discord-bot
 docker compose pull          # pulls the image the CI published from main
 docker compose up -d         # recreates the container with the new code
-docker logs -f gameap-bot    # "loaded 10 commands"
+docker logs -f gameap-bot    # "loaded 8 commands"
 ```
 
 The suite runs in CI before publishing, so there is nothing to test or build on the host. If you are
@@ -221,7 +233,7 @@ and the panel PAT must be created with **only** the 6 required abilities.
    page queues `sync_now`; the bot applies it in ≤ 5 s (or the next 30 s poll) with no restart.
 4. Grant the gated commands in that guild: *Server Settings → Integrations → the app → Manage*, one
    entry for the roles of `operatorRoleIds` / `commandRoles` (or `@everyone` if you left them empty).
-   Without this step only the admins see `/start /stop /restart /rcon /feed /language`.
+   Without this step only the admins see `/start /stop /restart /rcon`.
 5. `npm run check:permissions` — it lists, per guild, what is still missing.
 6. Real test: inject a fake player in `data/state.json` and restart (see
    [development.md](development.md#testing-the-feed-without-real-players)).
@@ -237,7 +249,9 @@ and the panel PAT must be created with **only** the 6 required abilities.
 
 2. Save: the revision bumps and the bot applies it on `sync_now` (≤ 5 s) or the next poll; no
    container restart.
-3. Check `/servers` and, if you want a feed, `/feed valheim on` in the channel.
+3. Check `/servers`. The feed is configured in the panel: the server's **Announce players**
+   (`announce`) and the guild's **Feed channel** (`feedChannelId` / `feeds`), with the server in the
+   guild's allowlist.
 4. If the game doesn't support listing players, the watcher detects it and leaves it out of the
    feed with a warning in the logs (once only).
 5. For `logPath`, mount the game logs read-only in the bot container (see
@@ -247,7 +261,7 @@ and the panel PAT must be created with **only** the 6 required abilities.
 ## Logs and diagnostics
 
 ```bash
-docker logs --tail 50 gameap-bot          # normal: loaded 10 commands, logged in, config applied, baselines
+docker logs --tail 50 gameap-bot          # normal: loaded 8 commands, logged in, config applied, baselines
 docker logs -f gameap-bot | grep -i warn  # panel/RCON/channel issues
 docker inspect gameap-bot --format 'restarts={{.RestartCount}} status={{.State.Status}}'
 docker stats --no-stream gameap-bot       # footprint: ~30 MB RAM, CPU almost 0
@@ -259,7 +273,7 @@ checks, presence pings and the cycles with the server off (`server 8 is offline;
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | `missing required environment variables: DISCORD_TOKEN, GAMEAP_TOKEN` | `.env` missing the variable (or a bad env_file) | Fill `.env`, `docker compose up -d` |
-| `BOT_CONFIG_TOKEN is not set: presence, panel actions and override writes are disabled` | Bridge token missing | Copy it from the plugin's **Bot access** tab into `.env` and recreate the container |
+| `BOT_CONFIG_TOKEN is not set: presence and panel actions are disabled` | Bridge token missing | Copy it from the plugin's **Bot access** tab into `.env` and recreate the container |
 | `panel configuration is empty: finish the onboarding in Admin → Discord Bot` | Plugin installed but `seeded: false` | Finish the onboarding / import a configuration in the panel page |
 | `panel config plugin unavailable` | Panel down, wrong `GAMEAP_API_URL`, PAT rejected, plugin missing | Check `curl <panel>/api/plugins/discordconfig/config` with the PAT; check the plugin is installed |
 | Config edit not applied | `sync_now` not drained (inbox token/polling) or revision not bumped | Check `BOT_CONFIG_TOKEN`, logs for `config applied from the panel (revision N)`, wait one `CONFIG_POLL_MS` |
@@ -268,11 +282,10 @@ checks, presence pings and the cycles with the server off (`server 8 is offline;
 | Commands don't show up in Discord | Global registration hasn't propagated | `Ctrl+R`; `/help` in a channel; verify `npm run deploy` |
 | A gated command doesn't show up for a member | That guild hasn't granted the roles yet, or the member holds none of them | `npm run check:permissions`; grant them in Server Settings → Integrations (admins always see it) |
 | Duplicated commands appear | Global + per-guild registration, or app with *user install* | Clear the per-guild set (above) and disable user install in the portal; `Ctrl+R` |
-| The feed never publishes | No `announce: true`, no `feedTarget()`, guild allowlist, or `unsupported` | `docker logs` (look for `baseline server`), `/feed <server> on`, check the panel guild config |
+| The feed never publishes | No `announce: true`, no `feedChannelId` / `feeds[<server>]`, server outside the guild allowlist, or `unsupported` | `docker logs` (look for `baseline server`), check the panel's **Servers** and **Guilds** tabs |
 | `could not announce to <id>` | Bot lacks permissions in that channel | Grant View Channel + Send Messages + Embed Links |
 | Container restarts in a loop | Invalid token or quotes in `.env` | `docker logs --tail 20` (the login error shows up) |
 | The server shuts itself down | The Idle Auto-Stop plugin (its notices are relayed by the bot) | Check the notice in the feed channel; configure the threshold in the Idle Auto-Stop plugin |
-| `/feed` or `/language` change lost after a revision | `BOT_CONFIG_TOKEN` missing or panel write failed | Check logs (`was not persisted to the panel`), fix token, rerun the command |
 | `/start` starts nothing and the embed stays "Starting…" | **Old systemd socket FIFO** (see below) or another Minecraft running (host limit) | `/srv/gameap/fix-gameap-server-start.sh --check <uuid>`; check the console in the panel |
 
 ### `/start` always fails and the panel won't start it either: orphaned FIFO
@@ -324,9 +337,8 @@ The uuids: `ls /etc/systemd/system | grep 'gameap-server-.*\.socket$'`.
 
 ## Backups
 
-Configuration (servers, guilds, commands, events, overrides and the bridge token) lives in the
-panel's plugin storage (`gameap-storage`), so back up the panel's database/storage with the rest of
-the panel.
+Configuration (servers, guilds, commands, events and the bridge token) lives in the panel's plugin
+storage (`gameap-storage`), so back up the panel's database/storage with the rest of the panel.
 
 On the bot host, back up `.env` (encrypted, it holds the secrets) and optionally
 `data/state.json` (feed baselines, notice cursors, inbox position — disposable):
@@ -341,7 +353,7 @@ notice/inbox cursors; the bot never stores configuration locally.
 ## Checklist after any change
 
 - [ ] `npm test` green
-- [ ] `docker logs --tail 10` without `ERROR`, with `loaded 10 commands`, `config from the panel plugin applied (revision N)` and `— N guild(s)`
+- [ ] `docker logs --tail 10` without `ERROR`, with `loaded 8 commands`, `config from the panel plugin applied (revision N)` and `— N guild(s)`
 - [ ] Bot presence shows up to date in **Admin → Discord Bot**
 - [ ] `docker inspect ... RestartCount` at 0
 - [ ] A real command tested (`/servers` and `/players <server>`)

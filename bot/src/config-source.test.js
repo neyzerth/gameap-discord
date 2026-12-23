@@ -9,8 +9,7 @@ const {
 } = await import('./config-source.js');
 const { __setCustomCommands } = await import('./custom-commands.js');
 const {
-  __setConfig, applyPluginNotices, guildConfig, isAnnounceOn, localeFor, localeSource, noticeSources,
-  serverMeta, setLocaleOverrides, setOverrides,
+  __setConfig, applyPluginNotices, guildConfig, isAnnounceOn, localeFor, noticeSources, serverMeta,
 } = await import('./config.js');
 
 const validBundle = () => ({
@@ -27,14 +26,11 @@ const validBundle = () => ({
     event: {},
     notices: { sources: { autostop: { enabled: true } } },
   },
-  overrides: { feeds: {}, locales: {} },
 });
 
 function resetState() {
   __resetConfigSourceForTests();
   __setConfig({}, { defaults: {}, guilds: {} });
-  setOverrides({});
-  setLocaleOverrides({});
   applyPluginNotices(null);
   __setCustomCommands(null);
 }
@@ -86,16 +82,6 @@ test('validateBundle rejects malformed bundles', () => {
       b.sections.notices.sources = [];
       return b;
     })(),
-    'overrides as array': (() => {
-      const b = validBundle();
-      b.overrides = [];
-      return b;
-    })(),
-    'overrides.feeds as array': (() => {
-      const b = validBundle();
-      b.overrides.feeds = [];
-      return b;
-    })(),
   };
   for (const [name, bundle] of Object.entries(cases)) {
     const result = validateBundle(bundle);
@@ -116,6 +102,7 @@ test('syncConfig applies a seeded bundle once and skips the same revision', asyn
   assert.equal(first.changes.servers, true);
   assert.equal(serverMeta('9').alias, 'cuervitos');
   assert.equal(guildConfig('1').locale, 'es-MX');
+  assert.equal(localeFor('1'), 'es-MX');
   assert.equal(isAnnounceOn('1', '9'), true);
   assert.equal(appliedRevisionOf(), 3);
 
@@ -142,23 +129,8 @@ test('a new revision only reports the parts that moved', async () => {
     commands: false,
     event: false,
     notices: false,
-    overrides: false,
   });
   assert.equal(isAnnounceOn('1', '9'), false);
-});
-
-test('overrides from the bundle win over the base config', async () => {
-  resetState();
-  const bundle = validBundle();
-  bundle.overrides = {
-    feeds: { '1:9': { on: false } },
-    locales: { '1': 'en' },
-  };
-  __setConfigSourceDeps({ fetchBundle: async () => bundle });
-  await syncConfig({ initial: true });
-  assert.equal(isAnnounceOn('1', '9'), false);
-  assert.equal(localeFor('1'), 'en');
-  assert.equal(localeSource('1'), 'override');
 });
 
 test('an empty (unseeded) plugin leaves the bot on an empty config and keeps retrying', async () => {
@@ -210,18 +182,4 @@ test('notices sources come from the notices section (default: autostop)', async 
   __setConfigSourceDeps({ fetchBundle: async () => bundle });
   await syncConfig({ initial: true });
   assert.deepEqual(noticeSources().sort(), ['autostop', 'power-ups']);
-});
-
-test('applyBundle reacts to feeds override changes too', async () => {
-  resetState();
-  __setConfigSourceDeps({ fetchBundle: async () => validBundle() });
-  await syncConfig({ initial: true });
-
-  const next = validBundle();
-  next.revision = 5;
-  next.overrides.feeds['1:9'] = { on: false };
-  const changes = applyBundle(next);
-  assert.equal(changes.overrides, true);
-  assert.equal(changes.servers, false);
-  assert.equal(isAnnounceOn('1', '9'), false);
 });
