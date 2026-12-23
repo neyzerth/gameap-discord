@@ -1,5 +1,5 @@
 import { SlashCommandBuilder, InteractionContextType } from 'discord.js';
-import { listServers } from '../gameap.js';
+import { listServers, pluginReadyState } from '../gameap.js';
 import { canUseServer, localeFor } from '../config.js';
 import { serversEmbed } from '../embeds.js';
 import { localizeCommand } from '../i18n/commands.js';
@@ -18,5 +18,8 @@ export async function execute(interaction) {
   await interaction.deferReply();
   const { data: servers } = await listServers();
   const visible = servers.filter((s) => canUseServer(interaction.guildId, s.id));
-  await interaction.editReply({ embeds: [serversEmbed(localeFor(interaction.guildId), visible)] });
+  const readyStates = await pluginReadyState();
+  await interaction.editReply({
+    embeds: [serversEmbed(localeFor(interaction.guildId), visible, readyStates)],
+  });
 }
