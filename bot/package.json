@@ -1,6 +1,6 @@
 {
   "name": "gameap-discord-bot",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "description": "Discord bot for GameAP: start, stop and restart game servers, run RCON commands and announce player joins and leaves.",
   "license": "MIT",

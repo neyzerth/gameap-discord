@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.0 — 2026-12-23
+
+- Plugin page: the **Servers** tab now has an invite card ("Invite the bot to another Discord
+  server"): builds the OAuth2 link from the application id in the bot presence
+  (`presence.app.id`), with Copy link and Open invite link buttons; shows a hint when the bot is
+  offline. The onboarding wizard reuses the same card (`ui/InviteCard.vue`, `invite.js`) instead
+  of duplicating the link.
+
 ## 1.3.0 — 2026-12-22
 
 - Gated commands (`/start`, `/stop`, `/restart`, `/rcon`) are now registered **visible to everyone**

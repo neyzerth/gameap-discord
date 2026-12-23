@@ -62,11 +62,7 @@
           </label>
         </div>
         <p class="dbc-hint">{{ t('onboarding_app_id_hint') }}</p>
-        <div class="dbc-actions">
-          <GButton color="white" size="small" :disabled="!inviteUrl" @click="openInvite">
-            {{ t('onboarding_open_invite') }}
-          </GButton>
-        </div>
+        <InviteCard v-if="appId" :app-id="appId" />
         <p v-if="presence" class="dbc-hint">
           {{ fmt('onboarding_guild_count', { count: presenceGuilds.length }) }}
         </p>
@@ -206,6 +202,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { GCard, GEmpty, GInput, GStatusBadge, GSwitch } from '@gameap/ui'
 import Alert from './ui/Alert.vue'
 import Field from './ui/Field.vue'
+import InviteCard from './ui/InviteCard.vue'
 import Select from './ui/Select.vue'
 import { getBridge, getStatus, postAction, putOnboarding, putSection } from './api.js'
 import { fmt, t } from './i18n.js'
@@ -333,16 +330,6 @@ watch(
   { immediate: true },
 )
 
-const inviteUrl = computed(() => {
-  const id = String(appId.value ?? '').trim()
-  if (!id) return ''
-  return `https://discord.com/api/oauth2/authorize?client_id=${encodeURIComponent(id)}&permissions=104960&scope=bot%20applications.commands`
-})
-
-function openInvite() {
-  if (!inviteUrl.value) return
-  window.open(inviteUrl.value, '_blank', 'noopener,noreferrer')
-}
 
 // --- step 3: guilds -----------------------------------------------------------------
 

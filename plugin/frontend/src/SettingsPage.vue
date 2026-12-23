@@ -183,6 +183,7 @@
       <!-- Servers -->
       <section v-if="tab === 'servers'" class="dbc-section">
         <p class="dbc-hint">{{ t('servers_hint') }}</p>
+        <InviteCard :app-id="String(presence?.app?.id ?? '')" />
         <GEmpty v-if="!serverEntries.length" :description="t('no_servers')" />
 
         <GCard v-for="entry in serverEntries" :key="entry.id" :title="serverTitle(entry)">
@@ -435,6 +436,7 @@
 import { computed, h, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { GCard, GDataTable, GEmpty, GIcon, GInput, GStatusBadge, GSwitch } from '@gameap/ui'
 import Alert from './ui/Alert.vue'
+import InviteCard from './ui/InviteCard.vue'
 import Select from './ui/Select.vue'
 import { naive } from './ui/naive.js'
 import CommandsEditor from './CommandsEditor.vue'
