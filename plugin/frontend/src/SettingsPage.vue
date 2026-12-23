@@ -302,6 +302,23 @@
       <!-- Notices -->
       <section v-if="tab === 'notices'" class="dbc-section">
         <p class="dbc-hint">{{ t('notices_hint') }}</p>
+        <GCard :title="t('lifecycle_title')">
+          <p class="dbc-hint dbc-cardhint">{{ t('lifecycle_hint') }}</p>
+          <div class="dbc-switches">
+            <label class="dbc-switch">
+              <GSwitch v-model:value="lifecycleDraft.start" size="small" />
+              <span>{{ t('lifecycle_start') }}</span>
+            </label>
+            <label class="dbc-switch">
+              <GSwitch v-model:value="lifecycleDraft.stop" size="small" />
+              <span>{{ t('lifecycle_stop') }}</span>
+            </label>
+            <label class="dbc-switch">
+              <GSwitch v-model:value="lifecycleDraft.restart" size="small" />
+              <span>{{ t('lifecycle_restart') }}</span>
+            </label>
+          </div>
+        </GCard>
         <GCard :title="t('notices_sources')">
           <GEmpty v-if="!noticesDraft.length" :description="t('notices_no_sources')" />
           <div v-for="(row, index) in noticesDraft" :key="row.id" class="dbc-line">
@@ -472,7 +489,7 @@ const sections = ref({
   guilds: { defaults: {}, guilds: {} },
   commands: { guilds: {} },
   event: {},
-  notices: { sources: {} },
+  notices: { sources: {}, lifecycle: { start: true, stop: true, restart: true } },
 })
 const discordConfig = ref({ guilds: {} })
 const panelServers = ref([])
@@ -491,6 +508,7 @@ const addServerId = ref('')
 const guildsDraft = ref({ defaults: newGuildDraft(), guilds: {} })
 const newGuildId = ref('')
 const noticesDraft = ref([])
+const lifecycleDraft = reactive({ start: true, stop: true, restart: true })
 const newNoticeSource = ref('')
 const bridge = reactive({ token: '' })
 const bridgeCard = ref(null)
@@ -732,11 +750,19 @@ function resetDrafts() {
   guildsDraft.value = { defaults: guildDraftOf(root.defaults ?? {}), guilds }
 
   const sources = sections.value.notices?.sources ?? {}
-  noticesDraft.value = Object.entries(sources).map(([id, entry]) => ({
-    id,
-    enabled: entry?.enabled === true,
-    raw: entry && typeof entry === 'object' ? { ...entry } : {},
-  }))
+  // The plugin's own source (lifecycle notices) is managed with the switches,
+  // never as an editable row.
+  noticesDraft.value = Object.entries(sources)
+    .filter(([id]) => id !== 'discordconfig')
+    .map(([id, entry]) => ({
+      id,
+      enabled: entry?.enabled === true,
+      raw: entry && typeof entry === 'object' ? { ...entry } : {},
+    }))
+  const life = sections.value.notices?.lifecycle ?? {}
+  lifecycleDraft.start = life.start !== false
+  lifecycleDraft.stop = life.stop !== false
+  lifecycleDraft.restart = life.restart !== false
 }
 
 let statusBusy = false
@@ -778,7 +804,7 @@ async function load(silent = false) {
       guilds: data.sections?.guilds ?? { defaults: {}, guilds: {} },
       commands: data.sections?.commands ?? { guilds: {} },
       event: data.sections?.event ?? {},
-      notices: data.sections?.notices ?? { sources: {} },
+      notices: data.sections?.notices ?? { sources: {}, lifecycle: { start: true, stop: true, restart: true } },
     }
     discordConfig.value = data.discord ?? { guilds: {} }
     presence.value = data.presence ?? null
@@ -1032,10 +1058,18 @@ function buildNoticesSection() {
   const sources = {}
   for (const row of noticesDraft.value) {
     const id = String(row?.id ?? '').trim()
-    if (!id) continue
+    if (!id || id === 'discordconfig') continue
     sources[id] = { ...(row.raw ?? {}), enabled: row.enabled === true }
   }
-  return { sources }
+  const lifecycle = {
+    start: lifecycleDraft.start === true,
+    stop: lifecycleDraft.stop === true,
+    restart: lifecycleDraft.restart === true,
+  }
+  // The bot polls the plugin's own source for lifecycle notices; keep it in
+  // sync with the switches.
+  sources.discordconfig = { enabled: lifecycle.start || lifecycle.stop || lifecycle.restart }
+  return { sources, lifecycle }
 }
 
 function saveNotices() {

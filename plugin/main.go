@@ -36,10 +36,11 @@ func init() {
 // DiscordBotPlugin is the control plane of the GameAP Discord bot: it owns the
 // configuration (servers, guilds, custom commands, events, notice sources), the
 // onboarding wizard, the bot presence and the panel -> bot action inbox, and
-// serves the config to the bot over an authenticated read route. It only needs
-// gameap-storage: importing any other host module would drag its whole
-// interface in and pull in permissions this plugin does not need (e.g.
-// gameap-servers links delete_server -> manage_servers).
+// serves the config to the bot over an authenticated read route. It records
+// server start/stop/restart events (listen_events) as notices for the bot. Its
+// only host module is gameap-storage: importing any other host interface would
+// drag in permissions it does not need (e.g. gameap-servers links
+// delete_server -> manage_servers).
 type DiscordBotPlugin struct {
 	sdk.EmptyPluginService
 }
@@ -52,12 +53,12 @@ func (p *DiscordBotPlugin) GetInfo(
 		Id:          "discordconfig",
 		Name:        "Discord Bot Config",
 		Version:     version,
-		Description: "Control plane of the GameAP Discord bot: configuration (servers, guilds, commands, events, notice sources), onboarding, presence, action inbox and message sending. Edit everything from the panel; the bot polls the config with its PAT and reports presence and acknowledgements through the bridge token.",
+		Description: "Control plane of the GameAP Discord bot: configuration (servers, guilds, commands, events, notice sources), onboarding, presence, action inbox, lifecycle notices (start/stop/restart) and message sending. Edit everything from the panel; the bot polls the config with its PAT and reports presence and acknowledgements through the bridge token.",
 		Author:      "neyzerth",
 		ApiVersion:  "1",
-		// No privileged host functions: gameap-storage needs no grant, and the
-		// plugin never touches servers, files or node commands.
-		RequiredPermissions: []string{},
+		// Event subscriptions are gated on listen_events; gameap-storage needs no
+		// grant, and the plugin never touches servers, files or node commands.
+		RequiredPermissions: []string{"listen_events"},
 	}, nil
 }
 

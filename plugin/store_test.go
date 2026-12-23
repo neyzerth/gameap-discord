@@ -355,6 +355,8 @@ func TestNoticesSectionValidation(t *testing.T) {
 		`{}`,
 		`{"sources":{}}`,
 		`{"sources":{"autostop":{"enabled":true},"power-ups":{"enabled":false},"nodash":{}}}`,
+		`{"lifecycle":{"start":true,"stop":false,"restart":true}}`,
+		`{"sources":{},"lifecycle":{}}`,
 	}
 	for _, raw := range valid {
 		if err := ValidateSection(SectionNotices, json.RawMessage(raw)); err != nil {
@@ -362,18 +364,33 @@ func TestNoticesSectionValidation(t *testing.T) {
 		}
 	}
 	cases := map[string]string{
-		"unknown top-level key": `{"other":{}}`,
-		"sources not an object": `{"sources":[]}`,
-		"bad plugin id":         `{"sources":{"Bad Id!":{"enabled":true}}}`,
-		"entry not an object":   `{"sources":{"autostop":true}}`,
-		"enabled not bool":      `{"sources":{"autostop":{"enabled":"yes"}}}`,
-		"unknown source key":    `{"sources":{"autostop":{"enabled":true,"extra":1}}}`,
+		"unknown top-level key":   `{"other":{}}`,
+		"sources not an object":   `{"sources":[]}`,
+		"bad plugin id":           `{"sources":{"Bad Id!":{"enabled":true}}}`,
+		"entry not an object":     `{"sources":{"autostop":true}}`,
+		"enabled not bool":        `{"sources":{"autostop":{"enabled":"yes"}}}`,
+		"unknown source key":      `{"sources":{"autostop":{"enabled":true,"extra":1}}}`,
+		"lifecycle not an object": `{"lifecycle":[]}`,
+		"lifecycle flag not bool": `{"lifecycle":{"start":"yes"}}`,
+		"unknown lifecycle key":   `{"lifecycle":{"pause":true}}`,
 	}
 	for name, raw := range cases {
 		if err := ValidateSection(SectionNotices, json.RawMessage(raw)); err == nil {
 			t.Errorf("%s: expected an error", name)
 		}
 	}
+}
+
+func noticesMap(t *testing.T, raw json.RawMessage) (sources map[string]map[string]any, lifecycle map[string]any) {
+	t.Helper()
+	var doc struct {
+		Sources   map[string]map[string]any `json:"sources"`
+		Lifecycle map[string]any            `json:"lifecycle"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("notices is not valid JSON (%s): %v", raw, err)
+	}
+	return doc.Sources, doc.Lifecycle
 }
 
 func TestMigrationAddsNoticesDefault(t *testing.T) {
@@ -390,8 +407,14 @@ func TestMigrationAddsNoticesDefault(t *testing.T) {
 	if !b.MigrateLegacy() {
 		t.Fatal("a bundle without notices must be migrated")
 	}
-	if string(compactJSON(b.Sections[SectionNotices])) != `{"sources":{"autostop":{"enabled":true}}}` {
-		t.Fatalf("notices default with pluginNotices server = %s", b.Sections[SectionNotices])
+	sources, lifecycle := noticesMap(t, b.Sections[SectionNotices])
+	if sources["autostop"]["enabled"] != true || sources["discordconfig"]["enabled"] != true {
+		t.Fatalf("notices sources default with pluginNotices server = %s", b.Sections[SectionNotices])
+	}
+	for _, action := range []string{"start", "stop", "restart"} {
+		if lifecycle[action] != true {
+			t.Fatalf("lifecycle.%s should default to true: %s", action, b.Sections[SectionNotices])
+		}
 	}
 	if b.Revision != 3 {
 		t.Fatalf("revision should bump once, got %d", b.Revision)
@@ -410,8 +433,42 @@ func TestMigrationAddsNoticesDefault(t *testing.T) {
 	if !b2.MigrateLegacy() {
 		t.Fatal("a bundle without notices must be migrated")
 	}
-	if string(compactJSON(b2.Sections[SectionNotices])) != `{"sources":{}}` {
-		t.Fatalf("notices default without pluginNotices servers = %s", b2.Sections[SectionNotices])
+	sources2, _ := noticesMap(t, b2.Sections[SectionNotices])
+	if _, ok := sources2["autostop"]; ok {
+		t.Fatalf("autostop must stay off without pluginNotices servers = %s", b2.Sections[SectionNotices])
+	}
+	if sources2["discordconfig"]["enabled"] != true {
+		t.Fatalf("discordconfig source must be present = %s", b2.Sections[SectionNotices])
+	}
+	if b2.Revision != 3 {
+		t.Fatalf("revision should bump once, got %d", b2.Revision)
+	}
+
+	// Stored 1.3-era notices section gets lifecycle + the self source, once.
+	const legacy = `{
+	  "revision": 5, "seeded": true,
+	  "sections": {"servers": {}, "guilds": {}, "commands": {}, "event": {},
+	    "notices": {"sources": {"autostop": {"enabled": true}}}}
+	}`
+	var b3 Bundle
+	if err := json.Unmarshal([]byte(legacy), &b3); err != nil {
+		t.Fatal(err)
+	}
+	if !b3.MigrateLegacy() {
+		t.Fatal("a notices section without lifecycle must be migrated")
+	}
+	sources3, lifecycle3 := noticesMap(t, b3.Sections[SectionNotices])
+	if sources3["autostop"]["enabled"] != true || sources3["discordconfig"]["enabled"] != true {
+		t.Fatalf("legacy notices sources not preserved/extended: %s", b3.Sections[SectionNotices])
+	}
+	if lifecycle3["start"] != true || lifecycle3["stop"] != true || lifecycle3["restart"] != true {
+		t.Fatalf("legacy notices lifecycle defaults = %s", b3.Sections[SectionNotices])
+	}
+	if b3.Revision != 6 {
+		t.Fatalf("revision should bump once, got %d", b3.Revision)
+	}
+	if b3.MigrateLegacy() {
+		t.Fatal("migration must be idempotent")
 	}
 }
 

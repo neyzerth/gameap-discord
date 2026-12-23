@@ -75,11 +75,53 @@ test('message notices build an embed with title, text, fields and footer', () =>
   assert.equal(messageEmbed({ kind: 'message', message: {} }), null);
 });
 
-test('buildNoticeEmbed knows idle, stopped and message; unknown kinds return null', () => {
+test('buildNoticeEmbed knows idle, stopped, server_action and message; unknown kinds return null', () => {
   assert.ok(buildNoticeEmbed('en', { kind: 'idle', server_id: '9', idle_sec: 1200, minutes: 5, idle_limit: 120 }));
   assert.ok(buildNoticeEmbed('en', { kind: 'stopped', server_id: '9', idle_sec: 7200, dry_run: false }));
+  assert.ok(buildNoticeEmbed('en', { kind: 'server_action', server_id: '9', action: 'start' }));
   assert.ok(buildNoticeEmbed('en', { kind: 'message', message: { text: 'hola' } }));
   assert.equal(buildNoticeEmbed('en', { kind: 'something-new', server_id: '9' }), null);
+});
+
+test('server_action notices render start/stop/restart embeds in both locales', () => {
+  const start = buildNoticeEmbed('en', { kind: 'server_action', server_id: '9', action: 'start' }).toJSON();
+  assert.match(start.description, /started/i);
+  assert.equal(start.color, 0x57f287);
+  const stopEs = buildNoticeEmbed('es-MX', { kind: 'server_action', server_id: '9', action: 'stop' }).toJSON();
+  assert.match(stopEs.description, /apagado/i);
+  assert.equal(stopEs.color, 0xed4245);
+  const restart = buildNoticeEmbed('en', { kind: 'server_action', server_id: '9', action: 'restart' }).toJSON();
+  assert.equal(restart.color, 0xeb984e);
+  assert.equal(buildNoticeEmbed('en', { kind: 'server_action', server_id: '9', action: 'explode' }), null);
+  assert.equal(buildNoticeEmbed('en', { kind: 'server_action', action: 'start' }), null);
+});
+
+test('server_action notices from discordconfig are delivered once and respect the feed switches', async () => {
+  setup();
+  applyPluginNotices({ sources: { discordconfig: { enabled: true } } });
+  const client = fakeClient();
+
+  serverItems = [{ id: 1, server_id: 9, kind: 'server_action', action: 'start', at: 1 }];
+  await tickNotices(client);
+  assert.equal(client.sent.length, 0, 'backlog is skipped on first sight');
+  assert.equal(getState().noticeCursors['discordconfig|9'], 1);
+  assert.match(fetchCalls[0], /\/api\/plugins\/discordconfig\/notices$/);
+
+  serverItems = [serverItems[0], { id: 2, server_id: 9, kind: 'server_action', action: 'restart', at: 2 }];
+  await tickNotices(client);
+  assert.equal(client.sent.length, 1);
+  assert.match(client.sent[0].payload.embeds[0].data.description, /restarted/i);
+
+  // pluginNotices off: skipped and cursor advances.
+  setup({ pluginNotices: false });
+  applyPluginNotices({ sources: { discordconfig: { enabled: true } } });
+  const offline = fakeClient();
+  serverItems = [{ id: 1, server_id: 9, kind: 'server_action', action: 'stop', at: 1 }];
+  await tickNotices(offline);
+  serverItems.push({ id: 2, server_id: 9, kind: 'server_action', action: 'stop', at: 2 });
+  await tickNotices(offline);
+  assert.equal(offline.sent.length, 0);
+  assert.equal(getState().noticeCursors['discordconfig|9'], 2);
 });
 
 test('the first poll registers the cursor and skips the backlog, then delivers new notices once', async () => {

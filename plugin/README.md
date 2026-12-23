@@ -7,10 +7,13 @@ bot presence and the panel → bot action inbox (send a message, apply now, re-r
 The bot polls the plugin with its PAT and applies a new revision without restarting; the plugin
 page never needs to reach the bot.
 
-The plugin never starts, stops or reads anything on a game server: it only uses `gameap-storage`,
-so it declares **no privileged permissions** (importing any other host module would drag its whole
-interface in and pull in grants the plugin does not need — `gameap-servers` alone links
-`delete_server` → `manage_servers`). The two halves and their JSON contracts are described in
+The plugin never starts, stops or reads anything on a game server: its only host module is
+`gameap-storage`. Since 1.5.0 it subscribes to the panel's server lifecycle events
+(`SERVER_POST_START/STOP/RESTART`) to queue `server_action` notices, so it declares the
+`listen_events` permission — **grant it in Panel → Plugins → Permissions after updating** (an update
+does not widen a plugin's grants; without it the panel logs `plugin subscribes to events without the
+listen_events grant` and no lifecycle notices are recorded). It still avoids importing other host
+modules (`gameap-servers` alone links `delete_server` → `manage_servers`). The two halves and their JSON contracts are described in
 [`docs/architecture.md`](../docs/architecture.md) and [`docs/contracts.md`](../docs/contracts.md).
 
 ## Requirements
@@ -68,6 +71,12 @@ forms. The **Servers** tab also shows an invite card to add the bot to another D
 - **Notices**: the sources of notices relayed to Discord (`notices.sources`, e.g. `autostop`).
   An enabled source is polled by the bot at `GET /api/plugins/<id>/notices`; notices go to the feed
   channel of each guild whose server has "Announce plugin notices" on, or to an explicit channel id.
+- **Server actions**: three switches (`notices.lifecycle.start/stop/restart`, all on by default) for
+  the plugin's own `server_action` notices. When a panel user starts, stops or restarts a server
+  (including through the bot commands), the plugin records the event and the bot announces it in the
+  feed channel; events without a user (e.g. Idle Auto-Stop) are ignored so their owners' notices are
+  not duplicated. The plugin manages its own `discordconfig` source in `notices.sources`
+  automatically.
 - **Events**: structured list (date/time, channel picker, message).
 - **Commands**: structured editor per guild — description, server, ephemeral/hidden, single command
   or subcommands, RCON template lines and typed options. The bot re-registers each guild's set on
@@ -89,6 +98,7 @@ routes require a panel admin session; `/bot/*` requires both the PAT and the bri
 | Route | Methods | Auth | Purpose |
 |---|---|---|---|
 | `/config` | GET | session or PAT | The bundle: `schemaVersion`, `revision`, `seeded`, `minBotVersion`, `sections{servers,guilds,commands,event,notices}`, plus read-only `presence` and `discord` (guild/channel/role names derived from the presence) |
+| `/notices` | GET | session or PAT | Lifecycle notices (`{items: [{id, kind: "server_action", action, at, server_id, actor_id?}]}`, newest last, bounded to 200 / 7 days) |
 | `/admin/config` | PUT | admin | `{section, value}` — validate and replace one section |
 | `/admin/import` | POST | admin | Replace the whole bundle |
 | `/admin/actions` | POST | admin | Queue a panel → bot action: `send_message` (`{channelId, title?, text?}`), `sync_now`, `reregister_commands` |
@@ -106,6 +116,7 @@ routes require a panel admin session; `/bot/*` requires both the PAT and the bri
 | Key | Content |
 |---|---|
 | `bundle` | The configuration document (`schemaVersion`, `revision`, `seeded`, `sections`). The revision bumps on every change so the bot notices; identical writes are skipped. |
+| `lifecycle` | Queue of `server_action` notices recorded from panel server start/stop/restart events (ids monotonic, capped at 200, entries expire after 7 days). |
 | `presence` | Last bot heartbeat (overwritten by `/bot/ping`; never bumps the bundle revision). |
 | `inbox` | Panel → bot action queue: `{nextId, items}` (last 50; actions expire after 10 minutes). |
 | `onboarding` | Wizard progress: `{doneAt, testOkAt, skippedAt}`. |

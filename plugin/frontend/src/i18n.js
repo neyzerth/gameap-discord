@@ -186,6 +186,11 @@ const DICT = {
     bot_actions_title: 'Bot actions',
 
     notices_hint: 'Notices from enabled plugin sources are delivered to each guild\'s feed channel for servers with "Announce plugin notices" on; a notice may also target a channel_id explicitly.',
+    lifecycle_title: 'Server actions',
+    lifecycle_hint: 'Announce when a server is started, stopped or restarted from the panel (or with the bot commands). Delivered to the feed channel of guilds with the server in their allowlist when the server has "Announce players" and "Announce plugin notices" on.',
+    lifecycle_start: 'Announce start',
+    lifecycle_stop: 'Announce stop',
+    lifecycle_restart: 'Announce restart',
     notices_sources: 'Plugin sources',
     notices_plugin_id: 'Plugin id',
     notices_add_source: 'Add source',
@@ -422,6 +427,11 @@ const DICT = {
     bot_actions_title: 'Acciones del bot',
 
     notices_hint: 'Los avisos de los plugins fuente activos se envían al canal del feed de cada guild para los servidores con "Avisos del plugin" activado; un aviso también puede dirigirse a un channel_id explícito.',
+    lifecycle_title: 'Acciones de servidor',
+    lifecycle_hint: 'Anuncia cuando un servidor se inicia, apaga o reinicia desde el panel (o con los comandos del bot). Se entrega en el canal de feed de los guilds con el servidor en su allowlist cuando el servidor tiene "Anunciar jugadores" y "Avisos del plugin" activos.',
+    lifecycle_start: 'Anunciar inicio',
+    lifecycle_stop: 'Anunciar apagado',
+    lifecycle_restart: 'Anunciar reinicio',
     notices_sources: 'Plugins fuente',
     notices_plugin_id: 'Id del plugin',
     notices_add_source: 'Agregar fuente',

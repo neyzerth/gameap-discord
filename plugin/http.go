@@ -29,9 +29,10 @@ const (
 	botTokenHeader = "X-Bot-Token"
 )
 
-// GetHTTPRoutes publishes the plugin's API. The bot reads /config and posts its
-// presence and inbox acknowledgements to /bot/*; those routes accept a PAT
-// (RequiresAuth without AdminOnly) and additionally require the bridge token.
+// GetHTTPRoutes publishes the plugin's API. The bot reads /config and /notices
+// and posts its presence and inbox acknowledgements to /bot/*; those routes
+// accept a PAT (RequiresAuth without AdminOnly) and the /bot/* routes
+// additionally require the bridge token.
 // The admin routes (editing the configuration, inbox actions, status, onboarding,
 // rotating the token) are AdminOnly and used by the plugin page with a panel
 // session.
@@ -47,6 +48,13 @@ func (p *DiscordBotPlugin) GetHTTPRoutes(
 				RequiresAuth: true,
 				AdminOnly:    false,
 				Description:  "The bot configuration bundle (schemaVersion, revision, sections)",
+			},
+			{
+				Path:         "/notices",
+				Methods:      []string{http.MethodGet},
+				RequiresAuth: true,
+				AdminOnly:    false,
+				Description:  "Lifecycle notices (kind server_action: start/stop/restart) queued from server events",
 			},
 			{
 				Path:         "/admin/config",
@@ -125,6 +133,11 @@ func (p *DiscordBotPlugin) HandleHTTPRequest(
 			return jsonError(http.StatusMethodNotAllowed, "method not allowed"), nil
 		}
 		return p.handleGetConfig(ctx)
+	case "/notices":
+		if req.Method != http.MethodGet {
+			return jsonError(http.StatusMethodNotAllowed, "method not allowed"), nil
+		}
+		return p.handleGetNotices(ctx)
 	case "/admin/config":
 		if req.Method != http.MethodPut {
 			return jsonError(http.StatusMethodNotAllowed, "method not allowed"), nil
@@ -204,6 +217,17 @@ type importRequest struct {
 // handleGetConfig returns the whole document. `discord` is derived from the
 // stored presence (guild/channel/role names for the page) and `presence` is the
 // raw heartbeat document; neither is part of the bundle.
+func (p *DiscordBotPlugin) handleGetNotices(ctx context.Context) (*pluginproto.HTTPResponse, error) {
+	lifecycleMu.Lock()
+	defer lifecycleMu.Unlock()
+	queue, err := loadLifecycleQueue(ctx)
+	if err != nil {
+		return jsonError(http.StatusInternalServerError, "cannot read the notices"), nil
+	}
+	pruneLifecycleQueue(&queue, time.Now())
+	return jsonResponse(http.StatusOK, map[string]any{"items": queue.Items}), nil
+}
+
 func (p *DiscordBotPlugin) handleGetConfig(ctx context.Context) (*pluginproto.HTTPResponse, error) {
 	bundle, err := loadBundle(ctx)
 	if err != nil {

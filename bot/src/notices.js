@@ -11,7 +11,7 @@
 
 import { EmbedBuilder } from 'discord.js';
 import { pluginNotices } from './gameap.js';
-import { autostopWarningEmbed, autoStopEmbed } from './embeds.js';
+import { autostopWarningEmbed, autoStopEmbed, serverActionEmbed } from './embeds.js';
 import { feedTarget, localeFor, noticeSources, pluginNoticesEnabled } from './config.js';
 import { getState, save } from './state.js';
 import { log } from './logger.js';
@@ -81,6 +81,10 @@ export function buildNoticeEmbed(locale, notice) {
   if (kind === 'stopped') {
     const idleMs = Math.max(0, Number(notice.idle_sec ?? 0)) * 1000;
     return autoStopEmbed(locale, sid, idleMs, { dryRun: Boolean(notice.dry_run) });
+  }
+  if (kind === 'server_action') {
+    if (!sid) return null;
+    return serverActionEmbed(locale, sid, String(notice?.action ?? ''));
   }
   if (kind === 'message') return messageEmbed(notice);
   return null;

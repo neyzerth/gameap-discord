@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.5.0 — 2026-12-23
+
+- Server lifecycle announcements: the Discord Bot Config plugin subscribes to the panel's
+  `SERVER_POST_START/STOP/RESTART` events (permission `listen_events` — grant it in Panel → Plugins
+  → Discord Bot Config → Permissions after updating), records `kind: "server_action"` notices in
+  storage (`lifecycle` queue: monotonic ids, cap 200, 7-day TTL, mutex) and serves them at
+  `GET /api/plugins/discordconfig/notices`. Only user-initiated events are recorded (`user_id`
+  present: panel UI and PAT API calls, including the bot's control commands); events without a user
+  (Idle Auto-Stop via `gameap-servercontrol`, daemon) are ignored so their own `stopped` notices are
+  not duplicated.
+- `sections.notices.lifecycle = {start, stop, restart}` (default all true): three switches in the
+  plugin's **Notices → Server actions** card; `sources.discordconfig` is managed automatically; the
+  section validation, defaults and stored-bundle migration (adds `lifecycle` + self source once)
+  were updated.
+- Bot: new `serverActionEmbed` (start green, stop red, restart orange) and `buildNoticeEmbed` handle
+  `kind: "server_action"` in EN and es-MX; `contract/notices.schema.json` documents `action` and
+  `actor_id`.
+- Docs and skills updated (plugin README, bot manual, contracts, operations permissions/troubleshooting).
+
 ## 1.4.0 — 2026-12-23
 
 - Plugin page: the **Servers** tab now has an invite card ("Invite the bot to another Discord

@@ -17,7 +17,7 @@ The two halves talk through the panel HTTP API and the JSON documents in
   keeps the last 50 (see [`contract/inbox.example.json`](../contract/inbox.example.json)).
 - **Notices from other plugins** — any panel plugin serves
   `GET /api/plugins/<pluginId>/notices` (PAT). The bot polls every source enabled in
-  `sections.notices.sources` and renders kinds `idle`, `stopped` (Idle Auto-Stop) and `message`
+  `sections.notices.sources` and renders kinds `idle`, `stopped` (Idle Auto-Stop), `server_action` (start/stop/restart queued by `discordconfig` from panel events, toggled by `sections.notices.lifecycle`) and `message`
   (generic embed). Schema:
   [`contract/notices.schema.json`](../contract/notices.schema.json).
 

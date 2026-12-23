@@ -82,7 +82,7 @@ Responsibilities, one line each:
 | `src/config-source.js` | Polls `GET /api/plugins/discordconfig/config`, validates `schemaVersion` and shape, applies the bundle on revision change (hot reload), reports which parts changed; no local fallback |
 | `src/presence.js` | Builds and posts the presence payload to `POST /api/plugins/discordconfig/bot/ping` (`X-Bot-Token`) every `PRESENCE_PING_MS` |
 | `src/inbox.js` | Drains `GET /bot/inbox?after=<lastInboxId>` every `INBOX_POLL_MS`: `send_message`, `sync_now`, `reregister_commands`; acknowledges with `POST /bot/ack` |
-| `src/notices.js` | Polls `GET /api/plugins/<pluginId>/notices` for every enabled source in `sections.notices.sources` and relays `idle`, `stopped` and `message` notices to Discord |
+| `src/notices.js` | Polls `GET /api/plugins/<pluginId>/notices` for every enabled source in `sections.notices.sources` and relays `idle`, `stopped` (Idle Auto-Stop), `server_action` (start/stop/restart from the panel, queued by `discordconfig`) and `message` notices to the feed channels, with a cursor per (source, server) in `state.json` |
 | `src/gameap.js` | HTTP panel client (15 s timeout, errors carry `status`; panel, plugin and notices routes) |
 | `src/watcher.js` | Player polling loop, announce-or-stay-quiet decision, and one `tickNotices()` pass per cycle |
 | `src/logfeed.js` | Reads a server's log file (`logPath`) for the feed instead of RCON |
@@ -184,7 +184,7 @@ flowchart TD
   UNKLOG --> NOTICES
   QUIET --> NOTICES
   POST --> NOTICES
-  NOTICES["tickNotices(): poll enabled sources<br/>deliver idle / stopped / message notices"] --> SAVE["save(state)"]
+  NOTICES["tickNotices(): poll enabled sources<br/>deliver idle / stopped / server_action / message notices"] --> SAVE["save(state)"]
   SAVE --> T
 ```
 
