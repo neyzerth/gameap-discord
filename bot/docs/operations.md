@@ -146,8 +146,10 @@ opens no inbound port and shares no filesystem with the panel.
   and keep the panel’s plugin API reachable.
 - The bot container does not need host networking when the panel is reachable over the network;
   on the same host it does (`network_mode: host`) to reach `127.0.0.1:8025`.
-- If a server uses `logPath`, mount the game logs in the bot container at the same `/gameap/...`
-  paths (read-only). Without the mount, leave `logPath` empty and the feed uses RCON.
+- To read game logs (explicit `logPath` or the auto-detected defaults for `minecraft`/`sotf`), mount
+  the panel's whole servers root read-only at `/gameap` (`GAMEAP_SERVERS_DIR=/srv/gameap`; it is the
+  parent of `utt/`, `servers/`, `plebes/`). Without the mount, leave `logPath` empty and the feed
+  falls back to RCON.
 - Secrets stay local: `DISCORD_TOKEN`, `GAMEAP_TOKEN` and `BOT_CONFIG_TOKEN` live only in the bot's
   `.env`; the panel stores the bridge token and never sees the Discord token.
 

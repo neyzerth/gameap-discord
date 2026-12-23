@@ -1,9 +1,11 @@
-import { rconFeatures, playerNames, serverStatus } from './gameap.js';
+import { existsSync } from 'node:fs';
+import { rconFeatures, playerNames, serverInfo, serverStatus } from './gameap.js';
 import { pollTargets, feedTarget, logPathFor } from './config.js';
 import { getState, save, diff } from './state.js';
 import { announcePlayers } from './embeds.js';
 import { tickNotices } from './notices.js';
-import { createLogSource } from './logfeed.js';
+import { createLogSource, resolveLogPath } from './logfeed.js';
+import { buildAutoLogPath, DEFAULT_FILES_ROOT } from './logpaths.js';
 import { log } from './logger.js';
 
 const INTERVAL = Number(process.env.POLL_INTERVAL_MS ?? 20000);
@@ -22,7 +24,34 @@ async function fillPlayers(state, serverId, st) {
 
 // A server with `logPath` reads its own log instead of asking for `rcon/players`:
 // no RCON traffic for the feed, and the console stops filling with
-// "Thread RCON Client ... started" (see bot/docs/feed.md).
+// "Thread RCON Client ... started" (see bot/docs/feed.md). Without an explicit
+// logPath, the game's default log under the server dir reported by the panel is
+// used when that file exists (Minecraft, Sons of the Forest).
+const SERVER_FILES_ROOT = process.env.SERVER_FILES_ROOT || DEFAULT_FILES_ROOT;
+const SERVER_INFO_TTL = 5 * 60 * 1000;
+const serverInfoCache = new Map(); // serverId -> { value, at }
+
+async function cachedServerInfo(serverId) {
+  const hit = serverInfoCache.get(serverId);
+  if (hit && Date.now() - hit.at < SERVER_INFO_TTL) return hit.value;
+  try {
+    const value = await serverInfo(serverId);
+    serverInfoCache.set(serverId, { value, at: Date.now() });
+    return value;
+  } catch {
+    return hit?.value ?? null;
+  }
+}
+
+async function resolvePlayerLog(serverId) {
+  const explicit = logPathFor(serverId);
+  if (explicit) return explicit;
+  const info = await cachedServerInfo(serverId);
+  const auto = buildAutoLogPath(info, SERVER_FILES_ROOT);
+  if (!auto) return null;
+  return existsSync(resolveLogPath(auto)) ? auto : null;
+}
+
 const logSources = new Map(); // serverId -> { path, source }
 
 function logPlayers(serverId, logPath) {
@@ -47,15 +76,18 @@ export function startWatcher(client) {
     try {
       for (const serverId of pollTargets()) {
         const st = (state.servers[serverId] ??= { players: [], initialized: false, unknown: false });
-        const logPath = logPathFor(serverId);
-        // A game without RCON player listing is unsupported only while it has
-        // no log source; adding a logPath later re-enables the feed.
-        if (st.unsupported && !logPath) continue;
 
         let players = null;
         let ok = false;
 
         try {
+          // Explicit logPath wins; otherwise the game's default log is derived
+          // from the server directory and game the panel reports.
+          const logPath = await resolvePlayerLog(serverId);
+          // A game without RCON player listing is unsupported only while it has
+          // no log source; adding one later re-enables the feed.
+          if (st.unsupported && !logPath) continue;
+
           if (logPath) {
             // The log knows who is online; the panel knows whether the server is
             // running. A stopped server leaves its last log behind, and reading it

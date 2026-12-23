@@ -37,6 +37,10 @@ async function api(path, { method = 'GET', body, headers } = {}) {
 export const listServers = (page = 1, perPage = 50) =>
   api(`/api/servers?page=${page}&per_page=${perPage}`);
 
+// Server details: game_id and dir (relative to the panel's servers root); the
+// watcher uses them to derive the game's default log path when logPath is empty.
+export const serverInfo = (id) => api(`/api/servers/${id}`);
+
 // { processActive: boolean }
 export const serverStatus = (id) => api(`/api/servers/${id}/status`);
 

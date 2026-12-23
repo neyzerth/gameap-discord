@@ -35,6 +35,7 @@
             <span>{{ t('plugin_notices') }}</span>
           </label>
         </div>
+        <p class="dbc-hint" style="margin-top: 8px">{{ t('log_path_hint') }}</p>
         <div class="dbc-actions" style="margin-top: 12px">
           <GButton color="green" size="small" :loading="saving" @click="save">
             <GIcon v-if="!saving" name="save" class="dbc-btn-icon" />

@@ -37,7 +37,7 @@ Each server picks one of two sources in the panel plugin's `servers` section:
 
 | Source | Needs | Cost per cycle |
 |---|---|---|
-| **`logPath`** (recommended for Minecraft) | the server log mounted read-only in the bot container at the same `/gameap/...` path | a `stat` plus the bytes appended since the last read |
+| **`logPath`** (or the auto-detected default log below) | the server log mounted read-only in the bot container at the same `/gameap/...` path | a `stat` plus the bytes appended since the last read |
 | RCON (default) | `playersList` support in the game | a `list` command, and two lines in the server log |
 
 With `logPath` the watcher reads the log the server already writes: the players of the **current run** (everything after the last `Done (...)` line, or the whole file when the game writes one file per run) are the baseline, and from then on only the appended bytes are parsed. Joins and leaves come from the log text, so `list` is never sent and the console stops showing `Thread RCON Client ... started` / `shutting down` every 20 s.
@@ -58,7 +58,24 @@ Recognized log lines:
         "logPath": "/gameap/servers/forest/config/logs/sotf_log_*.txt" }
 ```
 
-That path is the container's, not the host's: `compose.yaml` mounts `${GAMEAP_SERVERS_DIR}` at `/gameap` read-only. When the bot runs on a **separate server** from the panel, mount the game logs in the bot container at that path too; otherwise leave `logPath` empty and use RCON. The panel is still asked for `GET /status` on these servers, because a stopped server keeps its last log and reading it would revive a stale player list.
+That path is the container's, not the host's: `compose.yaml` mounts `${GAMEAP_SERVERS_DIR}` at `/gameap` read-only. When the bot runs on a **separate server** from the panel, mount the game logs in the bot container at that path too; otherwise `logPath` stays empty and RCON is used. The panel is still asked for `GET /status` on these servers, because a stopped server keeps its last log and reading it would revive a stale player list.
+
+### Auto-detected default log
+
+With **`logPath` empty** the watcher derives the path from the panel: it reads
+`GET /api/servers/{id}` (cached 5 minutes) for the server's `dir` (relative to the panel's servers
+root) and `game_id`, and uses the game's default log under that directory when the file exists:
+
+| `game_id` | Default log (under `<root>/<dir>/`) |
+|---|---|
+| `minecraft` | `logs/latest.log` |
+| `sotf` | `config/logs/sotf_log_*.txt` (newest run file) |
+
+`<root>` is `SERVER_FILES_ROOT` (default `/gameap`, where compose mounts `${GAMEAP_SERVERS_DIR}`).
+So with the panel's servers root mounted (`GAMEAP_SERVERS_DIR=/srv/gameap`) there is nothing to
+configure per server: `dir: "utt/cuervitos-mc"` → `/gameap/utt/cuervitos-mc/logs/latest.log` and
+`dir: "servers/forest"` → `/gameap/servers/forest/config/logs/sotf_log_*.txt`. An explicit `logPath`
+always wins over the default; games without a known default (e.g. `hytale`) fall back to RCON.
 
 ```mermaid
 sequenceDiagram
