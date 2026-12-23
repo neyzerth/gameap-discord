@@ -273,7 +273,7 @@ checks, presence pings and the cycles with the server off (`server 8 is offline;
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | `missing required environment variables: DISCORD_TOKEN, GAMEAP_TOKEN` | `.env` missing the variable (or a bad env_file) | Fill `.env`, `docker compose up -d` |
-| `BOT_CONFIG_TOKEN is not set: presence and panel actions are disabled` | Bridge token missing | Copy it from the plugin's **Bot access** tab into `.env` and recreate the container |
+| `BOT_CONFIG_TOKEN is not set: presence, panel actions and override writes are disabled` | Bridge token missing | Copy it from the plugin's **Bot access** tab into `.env` and recreate the container |
 | `panel configuration is empty: finish the onboarding in Admin → Discord Bot` | Plugin installed but `seeded: false` | Finish the onboarding / import a configuration in the panel page |
 | `panel config plugin unavailable` | Panel down, wrong `GAMEAP_API_URL`, PAT rejected, plugin missing | Check `curl <panel>/api/plugins/discordconfig/config` with the PAT; check the plugin is installed |
 | Config edit not applied | `sync_now` not drained (inbox token/polling) or revision not bumped | Check `BOT_CONFIG_TOKEN`, logs for `config applied from the panel (revision N)`, wait one `CONFIG_POLL_MS` |
