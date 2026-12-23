@@ -61,7 +61,7 @@ bot: it is not listed by `/servers`, not accepted by commands and cannot have a 
 | `emoji` | no | Embed title prefix (`🎲 MC Survival`) |
 | `announce` | no | `true` = the watcher polls it for player joins/leaves (feed) |
 | `pluginNotices` | no | `true` = relay notices for this server from other plugins (e.g. Idle Auto-Stop) to its feed channel |
-| `logPath` | no | Container path of the server's log (`/gameap/...`): a file, a directory or a glob (e.g. Sons of the Forest `.../sotf_log_*.txt`, newest file) so the feed reads the log instead of RCON — see [feed.md](feed.md) |
+| `logPath` | no | Container path of the server's log (`/gameap/...`): a file, a directory or a glob (e.g. Sons of the Forest `.../sotf_log_*.txt`, newest file) so the feed reads the log instead of RCON. Leave it empty to auto-detect the game's default log from the panel's server directory (`minecraft` → `logs/latest.log`, `sotf` → `config/logs/sotf_log_*.txt`) — see [feed.md](feed.md) |
 
 A server with `pluginNotices: true` is polled even without `announce: true` (its notices still need
 the feed channel resolution), but without `announce` there is no player feed.
@@ -145,7 +145,8 @@ an explicit `channel_id` carried by the notice.
 | `POLL_INTERVAL_MS` | `20000` | Watcher poll interval for players and notices |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `STATE_FILE` | `./data/state.json` | Runtime state file (in Docker: `/app/data/state.json`) |
-| `GAMEAP_SERVERS_DIR` | — | **Optional, compose only.** Host directory holding game server logs, mounted read-only at `/gameap`. Only needed when a server sets `logPath` |
+| `GAMEAP_SERVERS_DIR` | — | **Optional, compose only.** Host path of the panel's servers root (e.g. `/srv/gameap`, the parent of `utt/`, `servers/`, `plebes/`), mounted read-only at `/gameap`. Needed for `logPath` and for the auto-detected game logs |
+| `SERVER_FILES_ROOT` | `/gameap` | Container mount point of the servers root used to build auto-detected log paths (only change it if compose mounts the root somewhere else) |
 
 `DISCORD_APP_ID` is not needed: `deploy-commands.js` resolves the application id from the token.
 

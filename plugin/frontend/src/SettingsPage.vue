@@ -218,6 +218,7 @@
               <span>{{ t('plugin_notices') }}</span>
             </label>
           </div>
+          <p class="dbc-hint dbc-cardhint">{{ t('log_path_hint') }}</p>
           <div class="dbc-actions" style="margin-top: 10px">
             <GButton color="red" size="small" @click="removeServer(entry.id)">{{ t('remove') }}</GButton>
           </div>

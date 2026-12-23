@@ -42,6 +42,7 @@ config/notices routes are read with the same PAT (`RequiresAuth`, no admin sessi
 |---|---|---|
 | `GET /api/servers?page=1&per_page=50` | `{ data: [ { id, name, game_id, server_ip, server_port, ... } ] }` | `/servers` |
 | `GET /api/servers/{id}/status` | `{ processActive: boolean, ... }` | `/status`, `/players`, control, watcher |
+| `GET /api/servers/{id}` | `{ id, game_id, dir, ... }` | watcher: derives the default log path when the server has no `logPath` (cached 5 min) |
 | `POST /api/servers/{id}/start` | `{ task_id }` | `/start` |
 | `POST /api/servers/{id}/stop` | `{ task_id }` | `/stop` |
 | `POST /api/servers/{id}/restart` | `{ task_id }` | `/restart` |

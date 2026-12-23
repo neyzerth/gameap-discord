@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.7.0 — 2026-12-23
+
+- Auto-detected default log path: when a server has no explicit `logPath`, the watcher reads the
+  panel's `GET /api/servers/{id}` (cached 5 min) for `dir` and `game_id` and uses the game's default
+  log under `SERVER_FILES_ROOT` (default `/gameap`): `minecraft` → `logs/latest.log`, `sotf` →
+  `config/logs/sotf_log_*.txt`. Nothing to configure per server once the panel's servers root is
+  mounted (`GAMEAP_SERVERS_DIR=/srv/gameap`); an explicit `logPath` still wins and unknown games
+  fall back to RCON.
+- Plugin page: hint under the Log path field (Servers tab and per-server Discord tab) explaining
+  the auto-detection.
+- Docs updated (`feed.md`, `configuration.md` with `SERVER_FILES_ROOT`, `gameap-api.md`,
+  `operations.md`).
+
 ## 1.6.0 — 2026-12-23
 
 - Player feed from **Sons of the Forest** logs: `parsePlayerEvent` now understands the SOTF lines
