@@ -20,6 +20,14 @@ The two halves talk through the panel HTTP API and the JSON documents in
   `sections.notices.sources` and renders kinds `idle`, `stopped` (Idle Auto-Stop), `server_action` (start/stop/restart queued by `discordconfig` from panel events, toggled by `sections.notices.lifecycle`) and `message`
   (generic embed). Schema:
   [`contract/notices.schema.json`](../contract/notices.schema.json).
+- **Loading state from the Ready State plugin** — the standalone `readystate`
+  plugin (Minecraft/Hytale/SOTF log markers) serves
+  `GET /api/plugins/readystate/state` (PAT, `RequiresAuth` without
+  `AdminOnly`): `{"servers": {"<id>": {"state": "starting"|"ready"|"failed"|"stopped"|"unknown", "since", "ready_at", "updated_at"}}}`.
+  The bot reads it on demand in `/status` and `/servers` (`pluginReadyState()`)
+  and refines the plain process state: 🟠 loading while the game boots, 🔴
+  failed-to-load when the process died mid-load. When the plugin is not
+  installed the read fails silently and the commands are unchanged.
 
 The bridge token (`X-Bot-Token`) is required on `/bot/*`; rotating it means updating
 `BOT_CONFIG_TOKEN` in the bot `.env` and recreating its container. Everything else is hot: the

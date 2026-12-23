@@ -22,6 +22,8 @@
       "state": "Estado",
       "running": "🟢 encendido",
       "stopped": "⚪ apagado",
+      "loading": "🟠 cargando…",
+      "loadFailed": "🔴 falló al cargar",
       "players": "Jugadores",
       "onlineNow": "En línea ahora",
       "noRcon": "RCON no está configurado en este servidor"

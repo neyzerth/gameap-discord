@@ -21,14 +21,29 @@ export function title(serverId) {
   return `${meta.emoji ?? '🎮'} ${meta.label ?? `Server #${serverId}`}`;
 }
 
-export function stateEmoji(server) {
-  return server?.online || server?.process_active ? '🟢' : '⚪';
+export function stateEmoji(server, readyState) {
+  const live = server?.online || server?.process_active;
+  const loading = readyState?.state === 'starting';
+  const failed = readyState?.state === 'failed' && !live;
+  if (failed) return '🔴';
+  if (live && loading) return '🟠';
+  return live ? '🟢' : '⚪';
 }
 
-export function serversEmbed(locale, servers) {
+// readyState is the Ready State plugin's entry for one server ({state,...})
+// or undefined/null when the plugin is not installed. It only refines the
+// process state: a live process that is still loading reads "loading"
+// instead of a premature "running", and a process that died mid-load reads
+// "failed to load" instead of a plain "stopped".
+export function readyStateOf(readyStates, serverId) {
+  const entry = readyStates?.[String(serverId)];
+  return entry && typeof entry.state === 'string' ? entry : undefined;
+}
+
+export function serversEmbed(locale, servers, readyStates = null) {
   const lines = servers.map((s) =>
     t(locale, 'embeds.servers.line', {
-      emoji: stateEmoji(s),
+      emoji: stateEmoji(s, readyStateOf(readyStates, s.id)),
       label: serverMeta(s.id).label ?? s.name,
       id: s.id,
       game: s.game_id,
@@ -43,15 +58,25 @@ export function serversEmbed(locale, servers) {
     .setTimestamp();
 }
 
-export function statusEmbed(locale, serverId, status, players, features) {
+export function statusEmbed(locale, serverId, status, players, features, readyState = undefined) {
   const active = status?.processActive === true;
+  const loading = active && readyState?.state === 'starting';
+  const failed = !active && readyState?.state === 'failed';
+  const color = failed ? COLOR.error : loading ? COLOR.warn : active ? COLOR.online : COLOR.offline;
+  const stateKey = loading
+    ? 'embeds.status.loading'
+    : failed
+      ? 'embeds.status.loadFailed'
+      : active
+        ? 'embeds.status.running'
+        : 'embeds.status.stopped';
   const embed = new EmbedBuilder()
-    .setColor(active ? COLOR.online : COLOR.offline)
+    .setColor(color)
     .setTitle(title(serverId))
     .addFields(
       {
         name: t(locale, 'embeds.status.state'),
-        value: t(locale, active ? 'embeds.status.running' : 'embeds.status.stopped'),
+        value: t(locale, stateKey),
         inline: true,
       },
       {

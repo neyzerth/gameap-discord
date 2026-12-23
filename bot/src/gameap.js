@@ -75,6 +75,22 @@ export async function pluginNotices(pluginId) {
   }
 }
 
+// Loading state from the Ready State plugin: GET /api/plugins/readystate/state
+// (same posture as /notices: RequiresAuth without AdminOnly, so the bot PAT
+// reads it). Returns { [serverId]: { state, since, ready_at, updated_at } }
+// or null when the plugin is not installed or the panel answers anything else
+// — the commands then fall back to the plain process state, unchanged.
+export async function pluginReadyState() {
+  try {
+    const data = await api('/api/plugins/readystate/state');
+    const servers = data?.servers;
+    if (!servers || typeof servers !== 'object' || Array.isArray(servers)) return null;
+    return servers;
+  } catch {
+    return null;
+  }
+}
+
 export async function playerNames(id) {
   const players = await rconPlayers(id);
   return (players ?? []).map((p) => String(p.name ?? '').trim()).filter(Boolean);

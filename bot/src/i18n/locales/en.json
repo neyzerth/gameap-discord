@@ -22,6 +22,8 @@
       "state": "State",
       "running": "🟢 running",
       "stopped": "⚪ stopped",
+      "loading": "🟠 loading…",
+      "loadFailed": "🔴 failed to load",
       "players": "Players",
       "onlineNow": "Online now",
       "noRcon": "RCON is not configured for this server"

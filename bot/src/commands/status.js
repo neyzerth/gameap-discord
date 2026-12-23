@@ -1,6 +1,6 @@
 import { SlashCommandBuilder, InteractionContextType } from 'discord.js';
-import { serverStatus, rconFeatures, playerNames } from '../gameap.js';
-import { statusEmbed } from '../embeds.js';
+import { serverStatus, rconFeatures, playerNames, pluginReadyState } from '../gameap.js';
+import { statusEmbed, readyStateOf } from '../embeds.js';
 import { autocompleteServers, resolveServerOption } from '../control.js';
 import { localeFor } from '../config.js';
 import { localizeCommand, localizeOption } from '../i18n/commands.js';
@@ -39,6 +39,15 @@ export async function execute(interaction) {
   }
 
   await interaction.editReply({
-    embeds: [statusEmbed(localeFor(interaction.guildId), serverId, status, players, features)],
+    embeds: [
+      statusEmbed(
+        localeFor(interaction.guildId),
+        serverId,
+        status,
+        players,
+        features,
+        readyStateOf(await pluginReadyState(), serverId),
+      ),
+    ],
   });
 }
