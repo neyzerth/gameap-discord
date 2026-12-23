@@ -1,6 +1,6 @@
 // Keeps `GATED_COMMANDS` honest: the list in registry.js must match exactly the
 // commands whose source goes through guardOperator(), and the registration body
-// must hide those (and only those) from non-admins.
+// must keep every built-in command visible (the gate runs at runtime).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -32,14 +32,15 @@ test('every gated name is a real command', async () => {
   for (const name of GATED_COMMANDS) assert.ok(commands.has(name), `/${name} is not a loaded command`);
 });
 
-test('the registration body hides the gated commands from non-admins', async () => {
+test('the registration body keeps every built-in command visible', async () => {
   const body = deployBody(await loadCommands());
+  assert.ok(body.length >= 8);
   for (const cmd of body) {
-    if (isGated(cmd.name)) {
-      assert.equal(cmd.default_member_permissions, '0', `/${cmd.name} must be registered hidden`);
-    } else {
-      assert.equal(cmd.default_member_permissions, undefined, `/${cmd.name} must stay visible`);
-    }
+    assert.equal(
+      cmd.default_member_permissions,
+      undefined,
+      `/${cmd.name} must be registered visible: permissions are enforced at runtime`,
+    );
   }
 });
 

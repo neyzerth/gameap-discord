@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.3.0 — 2026-12-22
+
+- Gated commands (`/start`, `/stop`, `/restart`, `/rcon`) are now registered **visible to everyone**
+  in Discord: `deployBody()` no longer sets `default_member_permissions: "0"`. Permissions are
+  enforced at runtime only (`guardOperator`: `commandRoles.<command>` → `operatorRoleIds` →
+  everyone, Administrator bypass unless `adminBypass: false`; denied members get the ephemeral
+  "You are not allowed to use this command."). This removes the per-guild manual grants in Server
+  Settings → Integrations (which drifted on every redeploy and hid `/start` in guilds without them).
+- Removed `src/check-permissions.js`, `src/command-permissions.js`, their tests and the
+  `check:permissions` npm script; `gating.test.js` now asserts all built-ins are registered visible.
+  Custom commands marked `hidden: true` keep `default_member_permissions: "0"`.
+- Docs updated (commands, operations visibility/onboarding/troubleshooting, architecture,
+  development, custom commands, README).
+- After deploying: run `docker exec gameap-bot node src/deploy-commands.js` once to clear the old
+  hidden registration, then `Ctrl+R` in Discord.
+
 ## 1.2.0 — 2026-12-22
 
 - Panel UI parity (plugin page): dropdowns, numeric inputs, date/time pickers, alerts, tabs, empty

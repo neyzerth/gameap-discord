@@ -78,7 +78,6 @@ Responsibilities, one line each:
 | `src/commands/*.js` | One command per file: `data` (definition), `help`, `execute`, optional `autocomplete` |
 | `src/control.js` | Shared `/start`, `/stop`, `/restart` logic: guard, game server resolution, confirmation, tracking |
 | `src/permissions.js` | `isOperator(member, command)`: the Administrator flag (unless `adminBypass: false`), then the guild's `commandRoles` for that command, then `operatorRoleIds`, then everyone |
-| `src/command-permissions.js` | **Pure** Discord-side visibility: the permission overwrites a guild gets for a gated command |
 | `src/config.js` | In-memory multi-guild resolution: aliases, visible game servers, feed channel, locale, notice sources; injects the sections served by the panel plugin |
 | `src/config-source.js` | Polls `GET /api/plugins/discordconfig/config`, validates `schemaVersion` and shape, applies the bundle on revision change (hot reload), reports which parts changed; no local fallback |
 | `src/presence.js` | Builds and posts the presence payload to `POST /api/plugins/discordconfig/bot/ping` (`X-Bot-Token`) every `PRESENCE_PING_MS` |
@@ -94,7 +93,7 @@ Responsibilities, one line each:
 | `src/i18n/` | Locale catalogs (`locales/*.json`) and the translation API: `t()`, `plural()`, per-guild resolution, Discord localizations |
 | `src/help.js` | General and per-command help, generated from the live commands |
 | `src/logger.js` | Log with levels (`LOG_LEVEL`), no secrets |
-| `src/check-permissions.js` | **Read-only** audit of the per-guild grants against the config (`npm run check:permissions`). Discord refuses those writes from a bot, so a guild admin grants them in the client; `src/deploy-commands.js` registers the gated commands hidden (`src/discord-app.js` resolves the app id) |
+| `src/deploy-commands.js` | Registers the global slash commands (all built-in commands visible; the gate runs at runtime); `src/discord-app.js` resolves the app id |
 
 All user-facing text is localized and the language is **per Discord guild**: the guild's locale in
 the panel plugin's `guilds` section wins, then `defaults`, then English. Embeds are built with the locale of the guild they are sent to, so the feed fan-out speaks

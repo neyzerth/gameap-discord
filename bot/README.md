@@ -63,7 +63,6 @@ cp .env.example .env && chmod 600 .env                # DISCORD_TOKEN, GAMEAP_TO
 
 npm install
 npm run deploy                                        # register the global slash commands
-npm run check:permissions                             # read-only: what each guild still has to grant
 docker compose pull && docker compose up -d           # the published image
 docker logs -f gameap-bot                             # "loaded 8 commands" / config revision applied
 ```

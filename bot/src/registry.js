@@ -10,14 +10,18 @@ export const COMMANDS_DIR = join(here, 'commands');
 
 // Commands that go through the operator guard: guardOperator() directly
 // (`/rcon`) or via runControl()
-// (`/start`, `/stop`, `/restart`), both in src/control.js. Two things follow
-// from this list: the deploy hides them from non-admins
-// (`default_member_permissions: "0"`) and `src/check-permissions.js` reports,
-// per guild, the roles its `commandRoles` / `operatorRoleIds` should be granted
-// in Discord (the bot cannot write command permissions itself).
+// (`/start`, `/stop`, `/restart`), both in src/control.js. They are registered
+// like every other built-in command (visible in Discord, no
+// default_member_permissions): the gate runs at runtime and answers with an
+// ephemeral "not allowed" message when the member's roles (panel
+// `commandRoles` / `operatorRoleIds`) or the Administrator flag do not allow it.
+// The bot cannot write per-guild command permissions (Discord answers 403 for
+// bot tokens), so hiding commands in Discord would force every guild to grant
+// roles by hand in Server Settings -> Integrations; the panel is the only place
+// permissions are configured.
 //
 // src/gating.test.js checks this list against the sources that actually call the
-// guard, so a new gated command cannot silently stay visible or un-synced.
+// guard, so a new gated command cannot silently skip the runtime check.
 export const GATED_COMMANDS = Object.freeze([
   'start',
   'stop',
@@ -27,16 +31,10 @@ export const GATED_COMMANDS = Object.freeze([
 
 export const isGated = (name) => GATED_COMMANDS.includes(name);
 
-// REST body for the command registration. The gated commands are hidden from
-// everyone without the Administrator flag (`default_member_permissions: "0"`);
-// each guild's roles are granted by hand in Discord and audited with
-// `npm run check:permissions`.
+// REST body for the command registration. Built-in commands (gated included)
+// are visible to everyone; the operator gate is enforced at runtime by the bot.
 export function deployBody(commands) {
-  return [...commands.values()].map((mod) => {
-    const json = mod.data.toJSON();
-    if (isGated(json.name)) json.default_member_permissions = '0';
-    return json;
-  });
+  return [...commands.values()].map((mod) => mod.data.toJSON());
 }
 
 export async function loadCommands() {

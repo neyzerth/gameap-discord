@@ -10,7 +10,6 @@
 ```bash
 npm test                  # the suite, no network or Discord
 npm run deploy            # registers the global commands (needs .env)
-npm run check:permissions  # read-only: what each guild still has to grant (needs .env)
 npm start                  # run the bot outside Docker (needs .env in the environment)
 docker compose pull && docker compose up -d   # the published image (local build: see below)
 ```
@@ -27,9 +26,7 @@ src/
   inbox.js           panel action inbox: send_message, sync_now, reregister_commands
   notices.js         relay of notices from other plugins (idle, stopped, message)
   permissions.js     isOperator(member, command) from commandRoles / operatorRoleIds (+ Administrator bypass)
-  command-permissions.js  pure Discord-side overwrites for the gated commands
-  check-permissions.js    read-only audit of the per-guild grants (npm run check:permissions)
-  discord-app.js     resolves the application id from the token (deploy + check)
+  discord-app.js     resolves the application id from the token (deploy)
   gameap.js          panel HTTP client (15 s timeout)
   watcher.js         player polling cycle, announce decision, notice tick
   logfeed.js         log-file player source for servers with logPath
@@ -49,8 +46,8 @@ src/
   commands/          8 commands: help.js, servers.js, status.js, players.js, start.js,
                      stop.js, restart.js, rcon.js
   *.test.js          state, config, config-source, presence, inbox, notices,
-                     permissions, gating, command-permissions, custom-commands, events,
-                     logfeed, help, i18n, coverage
+                     permissions, gating, custom-commands, events, logfeed, help, i18n,
+                     coverage
 docs/                this documentation
 ```
 
