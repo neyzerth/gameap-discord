@@ -47,11 +47,13 @@ export function startWatcher(client) {
     try {
       for (const serverId of pollTargets()) {
         const st = (state.servers[serverId] ??= { players: [], initialized: false, unknown: false });
-        if (st.unsupported) continue;
+        const logPath = logPathFor(serverId);
+        // A game without RCON player listing is unsupported only while it has
+        // no log source; adding a logPath later re-enables the feed.
+        if (st.unsupported && !logPath) continue;
 
         let players = null;
         let ok = false;
-        const logPath = logPathFor(serverId);
 
         try {
           if (logPath) {
@@ -83,6 +85,7 @@ export function startWatcher(client) {
         }
 
         if (ok) {
+          if (st.unsupported) delete st.unsupported;
           const changes = diff(st, players);
           const silent = changes.baseline || st.unknown;
           st.players = players;

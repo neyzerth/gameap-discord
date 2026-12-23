@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { createLogSource, parsePlayerEvent, playersSinceRunStart } from './logfeed.js';
+import { createLogSource, parsePlayerEvent, playersSinceRunStart, resolveLogPath } from './logfeed.js';
 
 const line = (ts, name, what) =>
   `[${ts}] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: ${name} ${what} the game`;
@@ -136,4 +136,55 @@ test('createLogSource throws when the log is gone, so the caller can mark it unk
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+const sotfJoin = (name, id = '76561199117961982', client = 2) =>
+  `[03:37:07.518][Log]  Steam auth successful for client ${client} with steam id ${id}, username ${name}`;
+const sotfLeave = (name, id = '76561199117961982', client = 2) =>
+  `[03:39:22.215][Log]  Unregistering client ${client} with steam id ${id}, username ${name}`;
+
+test('parsePlayerEvent reads Sons of the Forest joins and leaves', () => {
+  assert.deepEqual(parsePlayerEvent(`${sotfJoin('YoyiGamer12')}\r`), { type: 'join', name: 'YoyiGamer12' });
+  assert.deepEqual(parsePlayerEvent(`${sotfLeave('Yoyi Gamer')}\r`), { type: 'leave', name: 'Yoyi Gamer' });
+  assert.equal(parsePlayerEvent('[03:37:07.518][Log]  Incoming client connection with auth ticket'), null);
+  assert.equal(parsePlayerEvent('[03:39:22.215][Log]  Client disconnected'), null);
+});
+
+test('playersSinceRunStart handles a per-run SOTF log (no Done line)', () => {
+  const text = [
+    '[13:37:39.622][Log]  [Self-Tests] Running self tests...',
+    sotfJoin('YoyiGamer12', '76561199117961982', 2),
+    sotfJoin('ChosArt', '76561199175385893', 3),
+    sotfLeave('YoyiGamer12', '76561199117961982', 2),
+  ].join('\r\n');
+  assert.deepEqual(playersSinceRunStart(text), ['ChosArt']);
+});
+
+test('resolveLogPath picks the newest file of a glob and createLogSource follows a new run file', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'logfeed-sotf-'));
+  const oldFile = join(dir, 'sotf_log_2026-12-17_03-35-16.txt');
+  const newFile = join(dir, 'sotf_log_2026-12-17_14-54-24.txt');
+  writeFileSync(oldFile, `${sotfJoin('YoyiGamer12')}\n`);
+  const old = new Date('2026-12-17T03:35:16Z');
+  utimesSync(oldFile, old, old);
+  const spec = join(dir, 'sotf_log_*.txt');
+  assert.equal(resolveLogPath(spec), oldFile);
+
+  const source = createLogSource(spec);
+  assert.deepEqual(source.read(), ['YoyiGamer12']);
+
+  // A new run writes a new file: the source must re-baseline on it, keeping
+  // only its own run (nobody from the old file stays online).
+  const later = new Date('2026-12-17T14:54:24Z');
+  writeFileSync(newFile, `${sotfJoin('ChosArt', '76561199175385893', 3)}\n`);
+  utimesSync(newFile, later, later);
+  assert.equal(resolveLogPath(spec), newFile);
+  assert.deepEqual(source.read(), ['ChosArt']);
+
+  appendFileSync(newFile, `${sotfLeave('ChosArt', '76561199175385893', 3)}\r\n${sotfJoin('YoyiGamer12')}\r\n`);
+  assert.deepEqual(source.read(), ['YoyiGamer12']);
+
+  // A plain missing file is returned unchanged so read() throws ENOENT.
+  const missing = join(dir, 'sotf_log_2099-01-01_00-00-00.txt');
+  assert.equal(resolveLogPath(missing), missing);
+  assert.throws(() => createLogSource(missing).read(), /ENOENT/);
 });

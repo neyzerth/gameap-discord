@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.0 — 2026-12-23
+
+- Player feed from **Sons of the Forest** logs: `parsePlayerEvent` now understands the SOTF lines
+  `Steam auth successful for client N with steam id ..., username <name>` (join) and
+  `Unregistering client N with steam id ..., username <name>` (leave).
+- `logPath` accepts a **glob or directory** (newest matching file is used and re-baselined when a
+  new file appears), so per-run logs like `config/logs/sotf_log_*.txt` work without a symlink.
+- The watcher no longer skips a server marked `unsupported` once a `logPath` is configured: adding
+  the log path in the panel re-enables the feed on the next cycle.
+- Docs updated (`bot/docs/feed.md`, `configuration.md`).
+
 ## 1.5.0 — 2026-12-23
 
 - Server lifecycle announcements: the Discord Bot Config plugin subscribes to the panel's
