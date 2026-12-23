@@ -9,7 +9,7 @@ through the panel's HTTP API.
 ```mermaid
 flowchart TB
   subgraph PLUGIN["GameAP panel plugin discordconfig (WASM)"]
-    CFG["GET /config<br/>bundle: sections + overrides"]
+    CFG["GET /config<br/>bundle: sections"]
     PRES["POST /bot/ping<br/>presence"]
     INBOX["GET /bot/inbox · POST /bot/ack<br/>panel actions"]
     NOTICES_SRC["Other plugins<br/>GET /api/plugins/<id>/notices"]
@@ -19,14 +19,13 @@ flowchart TB
     IDX["src/index.js<br/>discord.js client"]
     SRC["src/config-source.js<br/>poll + apply bundle"]
     REG["src/registry.js<br/>command loading"]
-    CMD["src/commands/*.js<br/>10 commands"]
+    CMD["src/commands/*.js<br/>8 commands"]
     CTRL["src/control.js<br/>guards + confirmation + tracking"]
     WATCH["src/watcher.js<br/>player + notice loops"]
     PRESC["src/presence.js<br/>presence heartbeat"]
     INB["src/inbox.js<br/>action handler"]
     NOTI["src/notices.js<br/>plugin notice relay"]
     CFGJS["src/config.js<br/>in-memory sections + locale"]
-    OV["src/overrides.js<br/>/feed · /language writes"]
     STATE["src/state.js<br/>state.json"]
     EV["src/events.js · event-watch.js<br/>scheduled messages"]
     GA["src/gameap.js<br/>panel API client"]
@@ -44,7 +43,6 @@ flowchart TB
   IDX --> INB
   IDX --> EV
   CMD --> GA
-  CMD --> OV
   CTRL --> GA
   WATCH --> GA
   WATCH --> NOTI
@@ -56,8 +54,6 @@ flowchart TB
   IDX --> DISC
   SRC --> GA
   SRC --> CFGJS
-  OV --> GA
-  OV --> CFGJS
   NOTI --> GA
   NOTI --> CFGJS
   NOTI --> EMB
@@ -80,16 +76,14 @@ Responsibilities, one line each:
 | `src/index.js` | Login, command loading, interaction router, watcher startup, config polling, inbox, presence, `guildCreate`/`guildDelete` |
 | `src/registry.js` | Single source of the command list (used by the bot, the deploy and `/help`) and of `GATED_COMMANDS` |
 | `src/commands/*.js` | One command per file: `data` (definition), `help`, `execute`, optional `autocomplete` |
-| `src/commands/language.js` | `/language`: shows or overrides this guild's locale (persisted in the panel bundle), operators only |
 | `src/control.js` | Shared `/start`, `/stop`, `/restart` logic: guard, game server resolution, confirmation, tracking |
 | `src/permissions.js` | `isOperator(member, command)`: the Administrator flag (unless `adminBypass: false`), then the guild's `commandRoles` for that command, then `operatorRoleIds`, then everyone |
 | `src/command-permissions.js` | **Pure** Discord-side visibility: the permission overwrites a guild gets for a gated command |
-| `src/config.js` | In-memory multi-guild resolution: aliases, visible game servers, feed channel, locale, notice sources, runtime overrides; injects the sections served by the panel plugin |
+| `src/config.js` | In-memory multi-guild resolution: aliases, visible game servers, feed channel, locale, notice sources; injects the sections served by the panel plugin |
 | `src/config-source.js` | Polls `GET /api/plugins/discordconfig/config`, validates `schemaVersion` and shape, applies the bundle on revision change (hot reload), reports which parts changed; no local fallback |
 | `src/presence.js` | Builds and posts the presence payload to `POST /api/plugins/discordconfig/bot/ping` (`X-Bot-Token`) every `PRESENCE_PING_MS` |
 | `src/inbox.js` | Drains `GET /bot/inbox?after=<lastInboxId>` every `INBOX_POLL_MS`: `send_message`, `sync_now`, `reregister_commands`; acknowledges with `POST /bot/ack` |
 | `src/notices.js` | Polls `GET /api/plugins/<pluginId>/notices` for every enabled source in `sections.notices.sources` and relays `idle`, `stopped` and `message` notices to Discord |
-| `src/overrides.js` | Persists `/feed` and `/language` overrides through `POST /bot/overrides` (bridge token); applies them in memory first |
 | `src/gameap.js` | HTTP panel client (15 s timeout, errors carry `status`; panel, plugin and notices routes) |
 | `src/watcher.js` | Player polling loop, announce-or-stay-quiet decision, and one `tickNotices()` pass per cycle |
 | `src/logfeed.js` | Reads a server's log file (`logPath`) for the feed instead of RCON |
@@ -102,9 +96,8 @@ Responsibilities, one line each:
 | `src/logger.js` | Log with levels (`LOG_LEVEL`), no secrets |
 | `src/check-permissions.js` | **Read-only** audit of the per-guild grants against the config (`npm run check:permissions`). Discord refuses those writes from a bot, so a guild admin grants them in the client; `src/deploy-commands.js` registers the gated commands hidden (`src/discord-app.js` resolves the app id) |
 
-All user-facing text is localized and the language is **per Discord guild**: the `/language`
-override wins, then the guild's locale in the panel plugin's `guilds` section, then `defaults`, then
-English. Embeds are built with the locale of the guild they are sent to, so the feed fan-out speaks
+All user-facing text is localized and the language is **per Discord guild**: the guild's locale in
+the panel plugin's `guilds` section wins, then `defaults`, then English. Embeds are built with the locale of the guild they are sent to, so the feed fan-out speaks
 each Discord's language — never one global config.
 
 ## How a change travels
@@ -201,7 +194,8 @@ flowchart TD
 | Decision | Why | Discarded alternative |
 |---|---|---|
 | **Node 22 + discord.js** | The bot is REST + embeds; Node was already on the host and the other projects on the host are Node too | Python: would force pure async and adds nothing here (only worth it if local AI is ever added) |
-| **Panel plugin as the single source of truth** | The configuration lives where the operator already is (the GameAP panel): one page for servers, guilds, commands, events, notice sources and the runtime overrides, with hot reload; no ids or host paths in files edited by hand | Local configuration files and a file fallback: two places to edit, no UI, easy to typo, real files never versioned |
+| **Panel plugin as the single source of truth** | The configuration lives where the operator already is (the GameAP panel): one page for servers, guilds, commands, events and notice sources, with hot reload; no ids or host paths in files edited by hand | Local configuration files and a file fallback: two places to edit, no UI, easy to typo, real files never versioned |
+| **The bot configures nothing** | Slash commands never write configuration: feed channel, allowlist and language are panel settings only, so there is one place to look and no Discord-side state to reconcile | Configuration written from Discord: two sources of truth, edits invisible to the panel and hard to audit |
 | **No local fallback** | On a panel outage the bot keeps the last applied configuration in memory and retries; on an empty plugin it waits for onboarding. The bot host stores only `data/state.json` (server baselines, notice cursors, last inbox id) | Bundling a copy of the config in the container: it silently diverges from the panel and hides a broken plugin |
 | **Read with the PAT, write with a bridge token** | The plugin's read route accepts the bot's PAT (`RequiresAuth` without `AdminOnly`), so no second credential for reads; writes go through `/bot/*` guarded by a token shown only on the plugin's admin page | A panel session cookie from the container: impossible, and an admin-only route: PATs are rejected there |
 | **Hot reload via revision + `sync_now`** | A saved section bumps `revision`; the page queues `sync_now` and the bot applies it in ≤ 5 s (else next 30 s poll). No restart, no downtime; commands re-register per guild and events restart only when their section changed | Restarting the container on every config edit |
@@ -248,8 +242,7 @@ flowchart TD
   without a player feed.
 - `logPath` only works when the game logs are mounted at the same path under `/gameap` in the bot
   container; otherwise leave it empty and use RCON.
-- A bridge token is required for presence, panel actions and persisting `/feed`/`/language`
-  overrides; without it the bot runs read-only against the panel and its overrides are local to the
-  process until the next config revision.
+- A bridge token is required for presence and panel actions (`sync_now`, inbox); without it the
+  bot still reads the configuration with its PAT but reports no presence and drains no inbox.
 - The bot cannot start with a configuration until the panel plugin is reachable and seeded
   (`seeded: true`); on an outage it keeps the last applied configuration in memory.

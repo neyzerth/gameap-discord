@@ -58,20 +58,6 @@
       "startAgainFooter": "Vuelve a encenderlo con /start {alias}",
       "dryRunFooter": "DRY RUN — no se apagó nada"
     },
-    "language": {
-      "title": "Idioma",
-      "description": "Todo lo que el bot escribe en este Discord usa este idioma: embeds, avisos y la ayuda.",
-      "current": "Idioma actual",
-      "settingFrom": "Ajuste desde",
-      "available": "Disponibles",
-      "hint": "Usa `/language locale:es-MX` para cambiarlo, o `locale:auto` para volver al idioma configurado.",
-      "sources": {
-        "override": "`/language` (Discord)",
-        "guild": "`config/guilds.json` (este guild)",
-        "defaults": "`config/guilds.json` (defaults)",
-        "base": "idioma base del bot"
-      }
-    },
     "feed": {
       "joined": "🟢 **entró:** {players}",
       "left": "🔴 **salió:** {players}",
@@ -90,12 +76,7 @@
     "rconSent": "Comando RCON enviado (sin salida).",
     "rconFailed": "RCON falló: {message}",
     "customInvalid": "Valor inválido para `{option}`.",
-    "unknownCommand": "No conozco ningún comando llamado `{command}`. Prueba con `/help`.",
-    "unknownLocale": "No conozco el idioma `{locale}`. Disponibles: {available}."
-  },
-  "feed": {
-    "enabled": "✅ Feed activado para <#{channel}>. El próximo ingreso o salida aparecerá aquí.",
-    "disabled": "🔕 Feed desactivado para este servidor aquí."
+    "unknownCommand": "No conozco ningún comando llamado `{command}`. Prueba con `/help`."
   },
   "commands": {
     "servers": {
@@ -146,27 +127,11 @@
         "command": "Comando RCON, por ejemplo: say hola"
       }
     },
-    "feed": {
-      "description": "Suscribe o desuscribe este canal al feed de ingresos y salidas de un servidor",
-      "notes": "Aplica al canal donde lo ejecutas, no a todo el servidor. Las suscripciones nuevas empiezan en silencio: el siguiente mensaje llega con el próximo ingreso o salida real, no con los que ya están dentro.",
-      "options": {
-        "server": "Id o alias del servidor",
-        "state": "Activa el feed (en este canal) o desactívalo"
-      }
-    },
     "help": {
       "description": "Cómo usar el bot: todos los comandos, ejemplos y tips",
       "notes": "La lista de comandos se genera con los comandos reales, así que siempre está al día.",
       "options": {
         "command": "Ver detalles y ejemplos de un comando en concreto"
-      }
-    },
-    "language": {
-      "description": "Muestra o cambia el idioma en el que escribe el bot en este Discord",
-      "summary": "idioma por guild",
-      "notes": "Cambia lo que escribe el bot (embeds, avisos, ayuda), no los comandos: `/start` sigue siendo `/start`. `locale:auto` quita tu elección y vuelve al idioma configurado. Solo operadores.",
-      "options": {
-        "locale": "Etiqueta de idioma, por ejemplo es-MX (o \"auto\" para volver)"
       }
     }
   },
@@ -200,7 +165,7 @@
     },
     "feed": {
       "title": "📣 Feed de entradas y salidas",
-      "body": "El bot revisa la lista de jugadores cada ~20 s y publica \"entró\"/\"salió\" en el canal del feed.\n`/feed <server> off` lo silencia **en el canal donde ejecutas el comando**; `/feed <server> on` lo reactiva.\nSi un servidor está apagado no se anuncia nada (sin falsos \"todos salieron\")."
+      "body": "Un vigilante revisa la lista de jugadores cada ~20 s y publica «se unió»/«salió» en el canal de feed configurado para el guild.\nConfigura el feed por guild en el panel (Guilds → Canal de feed) y qué servidores anuncian por servidor (Servers → Anunciar jugadores).\nSi el servidor está detenido, no se anuncia nada (sin ráfagas falsas de «todos salieron»)."
     }
   }
 }

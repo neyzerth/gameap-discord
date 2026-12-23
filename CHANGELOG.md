@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.1.0 — 2026-12-22
+
+- The Discord bot configures **nothing**: the `/feed` and `/language` commands and the whole
+  runtime-overrides mechanism are removed. Feed channel, server allowlist and language live only in
+  the panel sections (Guilds tab: feed channel, allowlist, language; Servers tab: announce, plugin
+  notices).
+- Bot: now 8 commands (`servers`, `status`, `players`, `start`, `stop`, `restart`, `rcon`, `help`)
+  plus per-guild custom commands; gated commands are `start`, `stop`, `restart`, `rcon`.
+  `src/overrides.js`, `src/commands/feed.js`, `src/commands/language.js` and their tests removed;
+  `config.js` no longer has override maps; locale resolution is guild → defaults → `en`;
+  `feedTarget()` uses the guild's configured channel and the server `announce` flag only.
+- Plugin: bundle is `{schemaVersion, revision, seeded, sections}` — the `overrides` member is gone
+  (`ApplyOverride`, override validation, `/admin/overrides` and `/bot/overrides` routes removed);
+  the stored bundle is migrated once (top-level `overrides` dropped, revision bumped). Page: the
+  Overrides tab is gone; built-in command list for role assignments is the 8-command set.
+- Plugin page: browser tab title no longer shows `@:title` (literal route meta + localized
+  `document.title` on mount) — carried from 1.0.2.
+
+### Upgrading from 1.0.x
+
+1. Upload the 1.1.0 wasm in the panel (in-place update; stored data is migrated: `overrides` is
+   dropped and the revision bumped).
+2. Update the bot image to `ghcr.io/neyzerth/gameap-discord:1.1.0` (or `:latest`), `docker compose
+   pull && docker compose up -d`.
+3. Remove the old global commands from Discord once: `docker exec gameap-bot node
+   src/deploy-commands.js` (drops `/feed` and `/language`).
+
 ## 1.0.2 — 2026-12-22
 
 - Fix (plugin page): the browser tab title showed the literal `@:title` because the panel assigns

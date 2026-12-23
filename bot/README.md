@@ -8,8 +8,8 @@ restart them, run RCON commands, and get a message in a channel every time a pla
 ![discord.js v14](https://img.shields.io/badge/discord.js-v14-5865F2.svg?logo=discord&logoColor=white)
 [![docker](https://github.com/neyzerth/gameap-discord/actions/workflows/docker.yml/badge.svg)](https://github.com/neyzerth/gameap-discord/actions/workflows/docker.yml)
 
-- **10 slash commands** — `/servers`, `/status`, `/players`, `/start`, `/stop`, `/restart`, `/rcon`,
-  `/feed`, `/language`, `/help`, plus per-guild custom commands from the panel's `commands` section.
+- **8 slash commands** — `/servers`, `/status`, `/players`, `/start`, `/stop`, `/restart`, `/rcon`,
+  `/help`, plus per-guild custom commands from the panel's `commands` section.
 - **Configuration in the GameAP panel** — the `discordconfig` plugin is the single source of truth:
   servers, guilds, custom commands, events and notice sources are edited at **Admin → Discord Bot**
   and applied by the bot with hot reload (revision + `sync_now`), no restart and no local config
@@ -44,7 +44,7 @@ flowchart LR
 
   U -- "gateway + interactions" --> BOT["gameap-bot container<br/>node src/index.js"]
   BOT -- "PAT: GET /config · GET /notices" --> PLG
-  BOT -- "bridge token: /bot/ping · /bot/inbox<br/>/bot/ack · /bot/overrides" --> PLG
+  BOT -- "bridge token: /bot/ping · /bot/inbox<br/>/bot/ack" --> PLG
   BOT -- "join/leave and notice embeds" --> CH
 ```
 
@@ -65,7 +65,7 @@ npm install
 npm run deploy                                        # register the global slash commands
 npm run check:permissions                             # read-only: what each guild still has to grant
 docker compose pull && docker compose up -d           # the published image
-docker logs -f gameap-bot                             # "loaded 10 commands" / config revision applied
+docker logs -f gameap-bot                             # "loaded 8 commands" / config revision applied
 ```
 
 Then install the panel plugin (`plugin/dist/discordconfig.wasm`) and finish the onboarding in
@@ -89,8 +89,6 @@ from the panel's `commands` section.
 | `/restart <server>` | Restart it (same confirmation) |
 | `/players <server>` | Players online right now |
 | `/rcon <server> <command>` | Raw RCON command (`say hi`, `whitelist list`) |
-| `/feed <server> on\|off` | Subscribe this channel to the join/leave announcements |
-| `/language [locale]` | Show this guild's language or change it (`en`, `es-MX`; `auto` goes back to the panel config) |
 | `/help [command]` | Overview, or details and examples for one command |
 
 `<server>` accepts the panel id or the alias from the panel's `servers` section (e.g.
@@ -100,10 +98,9 @@ fails if a command ships without help text.
 ## Languages
 
 The bot ships with **English** as its base language and **Mexican Spanish** (`es-MX`). The language
-is **per guild**: `/language` stores an override in the panel bundle, falling back to the guild's
-locale in the panel's `guilds` section, `defaults`, and finally English; `/language locale:auto`
-clears the override. Adding a language is a JSON catalog plus a deploy — see
-[docs/i18n.md](docs/i18n.md).
+is **per guild** and configured only in the panel: the guild's locale in the panel's `guilds`
+section, then `defaults`, then English. There is no in-Discord language command. Adding a language
+is a JSON catalog plus a deploy — see [docs/i18n.md](docs/i18n.md).
 
 ## Documentation
 
@@ -112,7 +109,7 @@ Full docs live in [`docs/`](docs/README.md).
 | Document | Read it to learn… |
 |---|---|
 | [architecture.md](docs/architecture.md) | How the pieces connect and why each decision was made |
-| [commands.md](docs/commands.md) | The 10 commands and their errors |
+| [commands.md](docs/commands.md) | The 8 commands and their errors |
 | [custom-commands.md](docs/custom-commands.md) | Extra per-guild commands from the panel's `commands` section (RCON shortcuts) |
 | [configuration.md](docs/configuration.md) | `.env`, the panel plugin sections, `state.json`, locale resolution and hot reload |
 | [feed.md](docs/feed.md) | The watcher and its anti-spam rules |

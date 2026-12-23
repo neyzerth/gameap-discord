@@ -1,8 +1,8 @@
 // Source of the bot configuration: the GameAP panel plugin `discordconfig`.
 //
 // The bot polls GET /api/plugins/discordconfig/config with its PAT and applies
-// the bundle (servers, guilds, custom commands, scheduled events, notice
-// sources and the runtime overrides) whenever the revision changes. There are
+// the bundle (servers, guilds, custom commands, scheduled events and notice
+// sources) whenever the revision changes. There are
 // no local config files and no fallback: if the panel is unreachable the bot
 // keeps the last applied configuration in memory and retries on the next poll.
 
@@ -11,8 +11,6 @@ import {
   applyPluginEvent,
   applyPluginNotices,
   applyPluginSections,
-  setLocaleOverrides,
-  setOverrides,
 } from './config.js';
 import { setCustomCommandsConfig } from './custom-commands.js';
 import { log } from './logger.js';
@@ -23,8 +21,7 @@ const SUPPORTED_SCHEMA_MAJOR = Math.trunc(SCHEMA_VERSION);
 const POLL_MS = Number(process.env.CONFIG_POLL_MS ?? 30000);
 
 const SECTION_NAMES = ['servers', 'guilds', 'commands', 'event', 'notices'];
-const OVERRIDE_KINDS = ['feeds', 'locales'];
-const PART_KEYS = [...SECTION_NAMES, 'overrides'];
+const PART_KEYS = [...SECTION_NAMES];
 
 // Applied state, so a poll that returns the same revision changes nothing and a
 // reload reports which parts actually moved.
@@ -95,29 +92,16 @@ export function validateBundle(bundle) {
   if (sections.notices != null && sections.notices.sources != null && !isObject(sections.notices.sources)) {
     return { ok: false, error: 'notices.sources must be an object' };
   }
-  if (bundle.overrides != null) {
-    if (!isObject(bundle.overrides)) return { ok: false, error: 'overrides must be an object' };
-    for (const kind of OVERRIDE_KINDS) {
-      const value = bundle.overrides[kind];
-      if (value != null && !isObject(value)) {
-        return { ok: false, error: `overrides.${kind} must be an object` };
-      }
-    }
-  }
   return { ok: true };
 }
 
-function partStrings(sections, overrides) {
+function partStrings(sections) {
   return {
     servers: JSON.stringify(sections.servers ?? {}),
     guilds: JSON.stringify(sections.guilds ?? {}),
     commands: JSON.stringify(sections.commands ?? {}),
     event: JSON.stringify(sections.event ?? {}),
     notices: JSON.stringify(sections.notices ?? {}),
-    overrides: JSON.stringify({
-      feeds: overrides.feeds ?? {},
-      locales: overrides.locales ?? {},
-    }),
   };
 }
 
@@ -125,17 +109,14 @@ function partStrings(sections, overrides) {
 // parts changed since the last applied bundle (all of them on the first one).
 export function applyBundle(bundle) {
   const sections = bundle.sections ?? {};
-  const overrides = bundle.overrides ?? {};
   const previous = appliedParts;
 
   applyPluginSections({ servers: sections.servers ?? {}, guilds: sections.guilds ?? {} });
   applyPluginEvent(sections.event ?? {});
   applyPluginNotices(sections.notices ?? {});
-  setOverrides(overrides.feeds ?? {});
-  setLocaleOverrides(overrides.locales ?? {});
   setCustomCommandsConfig(sections.commands ?? {});
 
-  const next = partStrings(sections, overrides);
+  const next = partStrings(sections);
   appliedParts = next;
   appliedRevision = Number(bundle.revision);
 

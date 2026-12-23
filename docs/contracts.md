@@ -5,7 +5,9 @@ The two halves talk through the panel HTTP API and the JSON documents in
 
 - **Config bundle** — `GET /api/plugins/discordconfig/config` (PAT): `schemaVersion: 1`,
   `revision`, `seeded`, `minBotVersion`, `sections {servers, guilds, commands, event, notices}`,
-  `overrides {feeds, locales}`, plus read-only `presence` and `discord`.
+  plus read-only `presence` and `discord`. The bot writes no configuration at all: there are no
+  runtime overrides and no config-writing slash commands (`/feed` and `/language` were removed in
+  1.1; the panel sections are the only source of truth).
 - **Presence** — `POST /api/plugins/discordconfig/bot/ping` (bridge token): version, application
   id/tag, guilds with channels and roles, latency, applied revision. Stored under the plugin
   storage key `presence` (see [`contract/presence.example.json`](../contract/presence.example.json)).

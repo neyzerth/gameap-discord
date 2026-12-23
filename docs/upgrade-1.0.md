@@ -1,5 +1,9 @@
 # Upgrading to 1.0
 
+> **From 1.0.x to 1.1.0:** upload the 1.1.0 wasm (migrates the bundle by dropping `overrides` and
+> bumping the revision), update the bot image to `1.1.0`, and run `docker exec gameap-bot node
+> src/deploy-commands.js` once to remove `/feed` and `/language` from Discord. No env changes.
+
 1.0 unifies the panel plugin and the Discord bot in one repository. The plugin becomes the control
 plane (configuration, onboarding, presence, action inbox, notice sources) and the bot becomes a
 thin Discord runtime driven only by the plugin: `/autostop` and the UPS/NUT power watch are gone

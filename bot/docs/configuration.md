@@ -26,7 +26,6 @@ The plugin stores one **config bundle** in the panel's `gameap-storage` and serv
   "seeded": true,
   "minBotVersion": "1.0.0",
   "sections": { "servers": {}, "guilds": {}, "commands": {}, "event": {}, "notices": {} },
-  "overrides": { "feeds": {}, "locales": {} },
   "discord": {}
 }
 ```
@@ -38,9 +37,13 @@ The plugin stores one **config bundle** in the panel's `gameap-storage` and serv
 | `sections.commands` | Per-guild custom slash commands (RCON shortcuts) — see [custom-commands.md](custom-commands.md) |
 | `sections.event` | Scheduled one-shot messages — see [events.md](events.md) |
 | `sections.notices` | Which other panel plugins may publish notices the bot relays (`sources` map) |
-| `overrides.feeds` | Runtime `/feed` overrides (`<guildId>:<serverId>` → `{ on, channelId }`) |
-| `overrides.locales` | Runtime `/language` overrides (`<guildId>` → locale tag) |
+| `minBotVersion` | Oldest bot version that can apply the bundle (read-only extra) |
 | `discord` | Read-only guild/channel/role names reported by the bot for the page pickers |
+| `presence` | Read-only last heartbeat from the bot, or `null` (not stored in the bundle) |
+
+`minBotVersion`, `discord` and `presence` are extras added by the HTTP response; they are not part
+of the stored bundle and never bump `revision`. The bot configures **nothing**: the bundle only
+changes when an admin saves a section in the panel page.
 
 `schemaVersion` and `minBotVersion` are part of the contract between the plugin and the bot: the bot
 understands `schemaVersion: 1` and ignores a bundle with a different major version. See
@@ -101,7 +104,8 @@ the operator list for that command instead of intersecting with it. Details in
 [commands.md](commands.md).
 
 A guild not configured in the panel can still use the commands (with the defaults), but has no
-feed until an admin adds it in the panel or someone uses `/feed <server> on`.
+feed until an admin configures it in the panel: `announce: true` on the server and a
+`feedChannelId` (or `feeds[<server>]`) in the guild entry or `defaults`.
 
 ### `notices` section
 
@@ -120,28 +124,6 @@ server, or to an explicit `channel_id` carried by the notice.
   [custom-commands.md](custom-commands.md).
 - `event` — optional scheduled one-shot messages; see [events.md](events.md).
 
-## Runtime overrides (`/feed` and `/language`)
-
-The slash commands do not edit the configuration. They write **runtime overrides** through the
-plugin with the bridge token:
-
-```text
-POST /api/plugins/discordconfig/bot/overrides
-X-Bot-Token: <BOT_CONFIG_TOKEN>
-{ "kind": "feeds" | "locales", "key": "...", "value": ... }
-```
-
-| Kind | Key | Value |
-|---|---|---|
-| `feeds` | `<guildId>:<serverId>` | `{ "on": true, "channelId": "<id>" }` or `{ "on": false }` |
-| `locales` | `<guildId>` | A locale tag like `"es-MX"`, or `null` to clear the override |
-
-The change is applied in memory immediately so the command answers with the new value; it is then
-persisted to the panel bundle (`overrides.feeds` / `overrides.locales`) and visible on the plugin's
-**Overrides** tab. If the panel write fails (or `BOT_CONFIG_TOKEN` is missing) the change stays
-applied locally until the panel serves another revision, which wins. Runtime overrides are stored
-only in the panel bundle, never in local override files.
-
 ## Environment variables
 
 | Variable | Default | Purpose |
@@ -149,7 +131,7 @@ only in the panel bundle, never in local override files.
 | `DISCORD_TOKEN` | — | Discord bot token (required) |
 | `GAMEAP_API_URL` | `http://127.0.0.1:8025` | Panel API base URL (set the panel's reachable URL when the bot runs on another host) |
 | `GAMEAP_TOKEN` | — | Panel PAT (required) with the abilities from [gameap-api.md](gameap-api.md#required-pat-abilities) |
-| `BOT_CONFIG_TOKEN` | — | Bridge token shown on the plugin's **Bot access** tab. Required for presence pings, the action inbox and persisting `/feed`/`/language` overrides |
+| `BOT_CONFIG_TOKEN` | — | Bridge token shown on the plugin's **Bot access** tab. Required for presence pings and the action inbox |
 | `CONFIG_POLL_MS` | `30000` | How often the bot polls `GET /config` for a new revision (`0` disables polling) |
 | `INBOX_POLL_MS` | `5000` | How often the bot drains the panel action inbox (`0` disables it) |
 | `POLL_INTERVAL_MS` | `20000` | Watcher poll interval for players and notices |
@@ -160,8 +142,7 @@ only in the panel bundle, never in local override files.
 `DISCORD_APP_ID` is not needed: `deploy-commands.js` resolves the application id from the token.
 
 Without `BOT_CONFIG_TOKEN` the bot still runs and reads the configuration with its PAT, but presence
-is not reported to the panel, the action inbox is not polled and `/feed`/`/language` overrides only
-stay in memory.
+is not reported to the panel and the action inbox is not polled.
 
 ## How hot reload works
 
@@ -170,7 +151,7 @@ stay in memory.
 2. The bot polls `GET /api/plugins/discordconfig/config` every `CONFIG_POLL_MS` (30 s) and its
    inbox every `INBOX_POLL_MS` (5 s). `sync_now` applies the bundle immediately (≤ 5 s); otherwise
    the next config poll applies it (≤ 30 s).
-3. The bot applies the new revision in memory (**no restart**): servers, guilds, overrides and
+3. The bot applies the new revision in memory (**no restart**): servers, guilds, commands and
    notices are read live by the next watcher tick; a `commands` change re-registers the per-guild
    command sets in Discord; an `event` change restarts the event loop.
 4. The bot reports the `appliedRevision` in its next presence ping, and the page shows the bot as
@@ -180,7 +161,7 @@ stay in memory.
 flowchart LR
   PAGE["Panel page<br/>Admin → Discord Bot"] --> PLG["discordconfig plugin<br/>bundle in gameap-storage"]
   BOT["gameap-bot"] -- "GET /config (PAT)<br/>every CONFIG_POLL_MS" --> PLG
-  BOT -- "POST /bot/ping · /bot/overrides<br/>X-Bot-Token" --> PLG
+  BOT -- "POST /bot/ping<br/>X-Bot-Token" --> PLG
   BOT -- "GET /bot/inbox · POST /bot/ack<br/>X-Bot-Token" --> PLG
   PLG -. "sync_now via inbox (≤ 5 s)" .-> BOT
   PLG -. "presence + appliedRevision" .-> PAGE
@@ -195,19 +176,15 @@ poll applies it.
 
 The bot resolves **one locale per guild**, taking the first candidate that maps to a catalog:
 
-1. `/language` override for that guild (`overrides.locales` in the bundle).
-2. `guilds.guilds["<GUILD_ID>"].locale` in the panel's `guilds` section.
-3. `guilds.defaults.locale` in the panel's `guilds` section.
-4. Base language: `en`.
+1. `guilds.guilds["<GUILD_ID>"].locale` in the panel's `guilds` section.
+2. `guilds.defaults.locale` in the panel's `guilds` section.
+3. Base language: `en`.
 
-A value with no catalog is ignored and resolution moves to the next candidate — and a regional
-variant (`es-AR`, `es-419`) is served by the catalog of its language (`es-MX`). The locale affects
-everything the bot writes in Discord; **command names stay in English** and console logs too.
-
-`/language` with no argument shows the effective locale and where it comes from. `/language
-locale:es-MX` stores an override in the panel bundle's `overrides.locales`; `/language
-locale:auto` clears it (`null`), so the next resolution falls back to the panel's guild/default
-configuration.
+There is no in-Discord language command and no local state: the locale is set per guild in the
+panel's **Guilds** tab (Language) or in `defaults.locale`. A value with no catalog is ignored and
+resolution moves to the next candidate — and a regional variant (`es-AR`, `es-419`) is served by
+the catalog of its language (`es-MX`). The locale affects everything the bot writes in Discord;
+**command names stay in English** and console logs too.
 
 ## Feed channel precedence
 
@@ -215,20 +192,22 @@ The watcher resolves who receives a server's feed with `feedTarget(guildId, serv
 
 ```mermaid
 flowchart TD
-  A["server in pollTargets()<br/>announce = true"] --> B{"isAnnounceOn<br/>guild + server"}
-  B -- "override off" --> NO["does not announce"]
-  B -- "override on / announce true" --> C{"override with channel?<br/>overrides.feeds"}
-  C -- yes --> CH1["channel of the latest /feed"]
-  C -- no --> D{"guild feeds?<br/>guilds.guilds[id].feeds"}
-  D -- yes --> CH2["feeds[serverId]"]
+  A["server in pollTargets()<br/>announce = true"] --> B{"canUseServer<br/>guild servers[] allowlist"}
+  B -- no --> NO["does not announce"]
+  B -- yes --> C{"isAnnounceOn<br/>servers[server].announce"}
+  C -- false --> NO
+  C -- true --> D{"guild feeds[serverId]?"}
+  D -- yes --> CH1["feeds[serverId]"]
   D -- no --> E{"guild feedChannelId?"}
-  E -- yes --> CH3["feedChannelId"]
-  E -- no --> NO2["does not announce"]
+  E -- yes --> CH2["feedChannelId"]
+  E -- no --> NO
 ```
 
-Short rule: **the `/feed` override beats the panel guild config**, and the panel guild config beats
-nothing. The guild's `servers` list is always an allowlist first: a guild that cannot see a server
-never receives its feed or notices.
+Short rule: **the feed is configured only in the panel**. The server must have `announce: true` and
+be visible to the guild (`servers` in `guilds`); inside the guild the channel is `feeds[<serverId>]`
+if set, otherwise `feedChannelId` (fields not declared in the guild entry inherit from `defaults`).
+A guild that cannot see a server never receives its feed or notices, and a stopped server announces
+nothing.
 
 ## `state.json`
 
@@ -260,7 +239,6 @@ cursors and inbox position, but **no configuration** — that lives only in the 
 
 | Change | How it applies |
 |---|---|
-| Any section, override or onboarding step in the panel plugin | Next config poll (≤ `CONFIG_POLL_MS`) or immediately via the page's `sync_now` action (≤ `INBOX_POLL_MS`), no restart |
-| `/feed` or `/language` from Discord | Applied in memory at once, persisted through `POST /bot/overrides` |
+| Any section or onboarding step in the panel plugin | Next config poll (≤ `CONFIG_POLL_MS`) or immediately via the page's `sync_now` action (≤ `INBOX_POLL_MS`), no restart |
 | `.env` | Recreate the container: `docker compose up -d --force-recreate` |
 | Bot code (`src/commands/`, built-ins) | `npm run deploy` (global registration) + `docker compose pull && docker compose up -d` |

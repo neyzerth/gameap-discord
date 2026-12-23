@@ -76,17 +76,10 @@ export async function playerNames(id) {
   return (players ?? []).map((p) => String(p.name ?? '').trim()).filter(Boolean);
 }
 
-// --- Discord Bot Config plugin (source of truth for the bot configuration) ---
-// Read route: RequiresAuth without AdminOnly, so the PAT is enough. Write
-// routes additionally require the bridge token the panel plugin shows.
+// --- Discord Bot Config plugin (control plane of the bot) ---
+// Read route: RequiresAuth without AdminOnly, so the PAT is enough. Presence and
+// inbox routes additionally require the bridge token the panel plugin shows.
 export const pluginConfig = () => api('/api/plugins/discordconfig/config');
-
-export const pluginBotOverride = ({ kind, key, value }, token) =>
-  api('/api/plugins/discordconfig/bot/overrides', {
-    method: 'POST',
-    body: { kind, key, value },
-    headers: { 'X-Bot-Token': token },
-  });
 
 // Presence heartbeat (contract/presence.example.json).
 export const botPing = (payload, token) =>

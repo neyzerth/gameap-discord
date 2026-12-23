@@ -33,12 +33,13 @@ func init() {
 	pluginproto.RegisterPluginService(&DiscordBotPlugin{})
 }
 
-// DiscordBotPlugin stores the configuration of the GameAP Discord bot (servers,
-// guilds, custom commands, power/event features and the runtime overrides the
-// bot's slash commands write) and serves it to the bot over an authenticated
-// read route. It only needs gameap-storage: importing any other host module
-// would drag its whole interface in and pull in permissions this plugin does
-// not need (e.g. gameap-servers links delete_server -> manage_servers).
+// DiscordBotPlugin is the control plane of the GameAP Discord bot: it owns the
+// configuration (servers, guilds, custom commands, events, notice sources), the
+// onboarding wizard, the bot presence and the panel -> bot action inbox, and
+// serves the config to the bot over an authenticated read route. It only needs
+// gameap-storage: importing any other host module would drag its whole
+// interface in and pull in permissions this plugin does not need (e.g.
+// gameap-servers links delete_server -> manage_servers).
 type DiscordBotPlugin struct {
 	sdk.EmptyPluginService
 }
@@ -51,7 +52,7 @@ func (p *DiscordBotPlugin) GetInfo(
 		Id:          "discordconfig",
 		Name:        "Discord Bot Config",
 		Version:     version,
-		Description: "Source of truth for the GameAP Discord bot configuration: servers, guilds, custom commands, power/event features and the bot's runtime overrides. Edit everything from the panel; the bot polls the config with its PAT and reports its runtime overrides back through a bridge token.",
+		Description: "Control plane of the GameAP Discord bot: configuration (servers, guilds, commands, events, notice sources), onboarding, presence, action inbox and message sending. Edit everything from the panel; the bot polls the config with its PAT and reports presence and acknowledgements through the bridge token.",
 		Author:      "neyzerth",
 		ApiVersion:  "1",
 		// No privileged host functions: gameap-storage needs no grant, and the
@@ -65,8 +66,8 @@ func (p *DiscordBotPlugin) Initialize(
 	_ *pluginproto.InitializeRequest,
 ) (*pluginproto.InitializeResponse, error) {
 	// Make sure a bridge token exists as soon as the plugin loads, so the admin
-	// page can show it without a second request and the bot can start writing
-	// overrides right away.
+	// page can show it without a second request and the bot can start reporting
+	// presence right away.
 	if _, err := ensureBridgeToken(ctx); err != nil {
 		logger.Warn("cannot create the bridge token yet", slog.String("error", err.Error()))
 	}

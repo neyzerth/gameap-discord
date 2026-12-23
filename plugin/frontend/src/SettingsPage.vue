@@ -316,34 +316,6 @@
         />
       </section>
 
-      <!-- Overrides -->
-      <section v-if="tab === 'overrides'" class="dbc-section">
-        <p class="dbc-hint">{{ t('overrides_hint') }}</p>
-        <div v-if="overrideRows.length" class="dbc-tablescroll">
-          <table class="dbc-table">
-            <thead>
-              <tr>
-                <th>{{ t('kind') }}</th>
-                <th>{{ t('target') }}</th>
-                <th>{{ t('value') }}</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="row in overrideRows" :key="row.kind + row.key">
-                <td :data-label="t('kind')">{{ row.kindLabel }}</td>
-                <td :data-label="t('target')">{{ row.target }}</td>
-                <td :data-label="t('value')">{{ row.value }}</td>
-                <td class="dbc-actions" data-label="">
-                  <GButton color="red" size="small" @click="clearOverride(row)">{{ t('clear') }}</GButton>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <p v-else class="dbc-hint">{{ t('no_overrides') }}</p>
-      </section>
-
       <!-- Bot -->
       <section v-if="tab === 'bot'" class="dbc-section">
         <GCard :title="t('bot_status_title')">
@@ -436,16 +408,15 @@ import EventsEditor from './EventsEditor.vue'
 import GuildFields from './GuildFields.vue'
 import OnboardingWizard from './OnboardingWizard.vue'
 import {
-  getBridge, getConfig, getPanelServers, getStatus, postAction, putOnboarding, putOverride, putSection,
-  rotateBridge,
+  getBridge, getConfig, getPanelServers, getStatus, postAction, putOnboarding, putSection, rotateBridge,
 } from './api.js'
 import { fmt, t } from './i18n.js'
 import {
-  allChannelOptions, buildGuildsSection, channelName, guildDraftOf, guildLabel, newGuildDraft,
+  allChannelOptions, buildGuildsSection, guildDraftOf, guildLabel, newGuildDraft,
 } from './models.js'
 
-const tabs = ['inicio', 'servers', 'guilds', 'notices', 'events', 'commands', 'overrides', 'bot']
-const BUILTIN_COMMANDS = ['servers', 'status', 'start', 'stop', 'restart', 'players', 'rcon', 'feed', 'language', 'help']
+const tabs = ['inicio', 'servers', 'guilds', 'notices', 'events', 'commands', 'bot']
+const BUILTIN_COMMANDS = ['servers', 'status', 'start', 'stop', 'restart', 'players', 'rcon', 'help']
 
 const tab = ref('inicio')
 const loading = ref(true)
@@ -463,7 +434,6 @@ const sections = ref({
   event: {},
   notices: { sources: {} },
 })
-const overrides = ref({ feeds: {}, locales: {} })
 const discordConfig = ref({ guilds: {} })
 const panelServers = ref([])
 const presence = ref(null)
@@ -651,35 +621,6 @@ const commandGuildOptions = computed(() =>
   knownGuildIds.value.map((id) => ({ value: id, label: guildDisplay(id) })),
 )
 
-const overrideRows = computed(() => {
-  const rows = []
-  const data = overrides.value ?? {}
-  for (const [key, value] of Object.entries(data.feeds ?? {})) {
-    const [guildId, serverId] = key.split(':')
-    const on = value === true || (value && typeof value === 'object' && value.on !== false)
-    const channelId = value && typeof value === 'object' ? value.channelId : null
-    let text = on ? t('on') : t('off')
-    if (channelId) text += ` · #${channelName(discord.value, guildId, channelId) || channelId}`
-    rows.push({
-      kind: 'feeds',
-      kindLabel: t('kind_feeds'),
-      key,
-      target: `${guildDisplay(guildId)} · ${serverDraftLabel(serverId)}`,
-      value: text,
-    })
-  }
-  for (const [guildId, tag] of Object.entries(data.locales ?? {})) {
-    rows.push({
-      kind: 'locales',
-      kindLabel: t('kind_locales'),
-      key: guildId,
-      target: guildDisplay(guildId),
-      value: String(tag),
-    })
-  }
-  return rows
-})
-
 function actionDetail(item) {
   if (item?.error) return String(item.error)
   const result = item?.result
@@ -781,7 +722,6 @@ async function load(silent = false) {
       event: data.sections?.event ?? {},
       notices: data.sections?.notices ?? { sources: {} },
     }
-    overrides.value = data.overrides ?? { feeds: {}, locales: {} }
     discordConfig.value = data.discord ?? { guilds: {} }
     presence.value = data.presence ?? null
     resetDrafts()
@@ -1035,18 +975,7 @@ function saveNotices() {
   return saveSection('notices', buildNoticesSection())
 }
 
-// --- overrides / bridge ----------------------------------------------------------------
-
-async function clearOverride(row) {
-  message.value = ''
-  try {
-    await putOverride(row.kind, row.key, null)
-    flash('ok', t('saved'))
-    await load()
-  } catch (err) {
-    flash('error', `${t('error')}: ${err.message}`)
-  }
-}
+// --- bridge / copy ---------------------------------------------------------------
 
 function fallbackCopy(text) {
   const area = document.createElement('textarea')

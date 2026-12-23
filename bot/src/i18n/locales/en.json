@@ -58,20 +58,6 @@
       "startAgainFooter": "Start it again with /start {alias}",
       "dryRunFooter": "DRY RUN — nothing was stopped"
     },
-    "language": {
-      "title": "Language",
-      "description": "Everything the bot writes in this Discord uses this language: embeds, warnings and the help.",
-      "current": "Current",
-      "settingFrom": "Setting from",
-      "available": "Available",
-      "hint": "Use `/language locale:es-MX` to change it, or `locale:auto` to go back to the configured language.",
-      "sources": {
-        "override": "`/language` (Discord)",
-        "guild": "`config/guilds.json` (this guild)",
-        "defaults": "`config/guilds.json` (defaults)",
-        "base": "bot base language"
-      }
-    },
     "feed": {
       "joined": "🟢 **joined:** {players}",
       "left": "🔴 **left:** {players}",
@@ -90,12 +76,7 @@
     "rconSent": "RCON command sent (no output).",
     "rconFailed": "RCON failed: {message}",
     "customInvalid": "Invalid value for `{option}`.",
-    "unknownCommand": "I do not know a command called `{command}`. Try `/help`.",
-    "unknownLocale": "I do not know the language `{locale}`. Available: {available}."
-  },
-  "feed": {
-    "enabled": "✅ Feed for <#{channel}> enabled. The next join/leave will show up here.",
-    "disabled": "🔕 Feed disabled for this server here."
+    "unknownCommand": "I do not know a command called `{command}`. Try `/help`."
   },
   "commands": {
     "servers": {
@@ -146,27 +127,11 @@
         "command": "RCON command, e.g. say hello"
       }
     },
-    "feed": {
-      "description": "Subscribe or unsubscribe this channel to a server join/leave feed",
-      "notes": "It applies to the channel where you run it, not to the whole server. New subscriptions start silent: the next message comes with the next real join or leave, not with the people already inside.",
-      "options": {
-        "server": "Server id or alias",
-        "state": "Turn the feed on (this channel) or off"
-      }
-    },
     "help": {
       "description": "How to use the bot: every command, examples and tips",
       "notes": "The command list is generated from the live commands, so it is always up to date.",
       "options": {
         "command": "Get details and examples for one specific command"
-      }
-    },
-    "language": {
-      "description": "Show or change the language the bot writes in, in this Discord",
-      "summary": "per-guild language",
-      "notes": "It changes what the bot writes (embeds, notices, help), not the commands themselves: `/start` is still `/start`. `locale:auto` drops your choice and goes back to the configured language. Operators only.",
-      "options": {
-        "locale": "Language tag, e.g. es-MX (or \"auto\" to go back)"
       }
     }
   },
@@ -200,7 +165,7 @@
     },
     "feed": {
       "title": "📣 Join/leave feed",
-      "body": "A watcher checks the player list every ~20 s and posts \"joined\"/\"left\" in the feed channel.\n`/feed <server> off` silences it **in the channel where you run the command**; `/feed <server> on` brings it back.\nIf a server is stopped, nothing is announced (no fake \"everyone left\" bursts)."
+      "body": "A watcher checks the player list every ~20 s and posts \"joined\"/\"left\" in the feed channel configured for the guild.\nConfigure the feed per guild in the panel (Guilds → Feed channel) and which servers announce per server (Servers → Announce players).\nIf a server is stopped, nothing is announced (no fake \"everyone left\" bursts)."
     }
   }
 }
