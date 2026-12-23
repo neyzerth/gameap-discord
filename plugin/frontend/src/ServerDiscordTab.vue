@@ -2,34 +2,30 @@
   <div class="dbc-page">
     <p v-if="loading" class="dbc-hint">{{ t('loading') }}</p>
     <p v-else-if="forbidden" class="dbc-hint">{{ t('admin_only') }}</p>
-    <p v-else-if="loadError" class="dbc-error">{{ t('load_error') }}</p>
+    <Alert v-else-if="loadError" type="error" :text="t('load_error')" />
 
     <GCard v-else :title="`${t('tab_title')} · #${serverId}`">
       <p class="dbc-hint dbc-cardhint">{{ t('server_tab_hint') }}</p>
 
       <template v-if="!missing">
         <div class="dbc-row">
-          <label class="dbc-field">
-            <span>{{ t('alias') }}</span>
+          <Field :label="t('alias')">
             <GInput v-model:value="form.alias" size="small" :aria-label="t('alias')" />
-          </label>
-          <label class="dbc-field">
-            <span>{{ t('label') }}</span>
+          </Field>
+          <Field :label="t('label')">
             <GInput v-model:value="form.label" size="small" :aria-label="t('label')" />
-          </label>
-          <label class="dbc-field dbc-narrow">
-            <span>{{ t('emoji') }}</span>
+          </Field>
+          <Field :label="t('emoji')" narrow>
             <GInput v-model:value="form.emoji" size="small" :aria-label="t('emoji')" />
-          </label>
-          <label class="dbc-field">
-            <span>{{ t('log_path') }}</span>
+          </Field>
+          <Field :label="t('log_path')">
             <GInput
               v-model:value="form.logPath"
               size="small"
               placeholder="/gameap/<dir>/logs/latest.log"
               :aria-label="t('log_path')"
             />
-          </label>
+          </Field>
           <label class="dbc-switch">
             <GSwitch v-model:value="form.announce" size="small" />
             <span>{{ t('announce') }}</span>
@@ -40,26 +36,42 @@
           </label>
         </div>
         <div class="dbc-actions" style="margin-top: 12px">
-          <GButton color="green" size="small" @click="save">{{ t('save') }}</GButton>
-          <GButton color="red" size="small" @click="removeEntry">{{ t('remove') }}</GButton>
+          <GButton color="green" size="small" :loading="saving" @click="save">
+            <GIcon v-if="!saving" name="save" class="dbc-btn-icon" />
+            {{ t('save') }}
+          </GButton>
+          <GButton color="red" size="small" :loading="removing" @click="removeEntry">
+            <GIcon v-if="!removing" name="trash" class="dbc-btn-icon" />
+            {{ t('remove') }}
+          </GButton>
         </div>
       </template>
 
       <template v-else>
-        <p class="dbc-hint">{{ t('server_missing') }}</p>
+        <GEmpty :description="t('server_missing')" />
         <div class="dbc-actions" style="margin-top: 10px">
-          <GButton color="green" size="small" @click="addEntry">{{ t('create_entry') }}</GButton>
+          <GButton color="green" size="small" :loading="creating" @click="addEntry">
+            <GIcon v-if="!creating" name="plus" class="dbc-btn-icon" />
+            {{ t('create_entry') }}
+          </GButton>
         </div>
       </template>
 
-      <p v-if="message" :class="['dbc-msg', messageKind === 'error' ? 'dbc-error' : 'dbc-ok']" style="margin-top: 10px">{{ message }}</p>
+      <Alert
+        v-if="message"
+        class="dbc-inline-alert"
+        :type="messageKind === 'error' ? 'error' : 'success'"
+        :text="message"
+      />
     </GCard>
   </div>
 </template>
 
 <script setup>
 import { onMounted, reactive, ref, watch } from 'vue'
-import { GCard, GInput, GSwitch } from '@gameap/ui'
+import { GCard, GEmpty, GIcon, GInput, GSwitch } from '@gameap/ui'
+import Alert from './ui/Alert.vue'
+import Field from './ui/Field.vue'
 import { getConfig, putSection } from './api.js'
 import { t } from './i18n.js'
 
@@ -73,6 +85,9 @@ const loading = ref(true)
 const forbidden = ref(false)
 const loadError = ref(false)
 const missing = ref(false)
+const saving = ref(false)
+const removing = ref(false)
+const creating = ref(false)
 const message = ref('')
 const messageKind = ref('hint')
 
@@ -139,6 +154,7 @@ function buildEntry(original = {}) {
 
 async function save() {
   message.value = ''
+  saving.value = true
   try {
     const section = await currentServersSection()
     const id = String(props.serverId)
@@ -149,11 +165,14 @@ async function save() {
   } catch (err) {
     if (err.status === 403) forbidden.value = true
     else flash('error', `${t('error')}: ${err.message}`)
+  } finally {
+    saving.value = false
   }
 }
 
 async function addEntry() {
   message.value = ''
+  creating.value = true
   try {
     const section = await currentServersSection()
     const id = String(props.serverId)
@@ -168,11 +187,14 @@ async function addEntry() {
   } catch (err) {
     if (err.status === 403) forbidden.value = true
     else flash('error', `${t('error')}: ${err.message}`)
+  } finally {
+    creating.value = false
   }
 }
 
 async function removeEntry() {
   message.value = ''
+  removing.value = true
   try {
     const section = await currentServersSection()
     delete section[String(props.serverId)]
@@ -182,6 +204,8 @@ async function removeEntry() {
   } catch (err) {
     if (err.status === 403) forbidden.value = true
     else flash('error', `${t('error')}: ${err.message}`)
+  } finally {
+    removing.value = false
   }
 }
 

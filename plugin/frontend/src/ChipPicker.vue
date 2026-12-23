@@ -4,22 +4,31 @@
       <span class="dbc-chip-label">{{ labelOf(value) }}</span>
       <button type="button" class="dbc-chip-x" :aria-label="t('remove')" @click="remove(value)">×</button>
     </span>
-    <input
+    <GInput
       v-if="manual"
-      class="dbc-input dbc-chip-manual"
+      size="small"
+      class="dbc-chip-manual"
       :value="modelValue.join(', ')"
       :placeholder="manualPlaceholder || placeholder"
-      @input="onManualInput"
+      @update:value="onManualValue"
     />
-    <select v-else-if="available.length" class="dbc-input dbc-chip-select" :value="''" @change="add">
-      <option value="">{{ placeholder }}</option>
-      <option v-for="o in available" :key="o.value" :value="o.value">{{ o.label }}</option>
-    </select>
+    <Select
+      v-else-if="available.length"
+      class="dbc-chip-select"
+      :value="''"
+      :options="available"
+      :placeholder="placeholder"
+      :clearable="false"
+      size="small"
+      @update:value="addValue"
+    />
   </div>
 </template>
 
 <script setup>
 import { computed } from 'vue'
+import { GInput } from '@gameap/ui'
+import Select from './ui/Select.vue'
 import { t } from './i18n.js'
 
 const props = defineProps({
@@ -34,9 +43,7 @@ const emit = defineEmits(['update:modelValue'])
 const labelOf = (value) => props.options.find((o) => o.value === value)?.label ?? `#${value}`
 const available = computed(() => props.options.filter((o) => !props.modelValue.includes(o.value)))
 
-function add(event) {
-  const value = event.target.value
-  event.target.value = ''
+function addValue(value) {
   if (!value || props.modelValue.includes(value)) return
   emit('update:modelValue', [...props.modelValue, value])
 }
@@ -45,8 +52,8 @@ function remove(value) {
   emit('update:modelValue', props.modelValue.filter((v) => v !== value))
 }
 
-function onManualInput(event) {
-  const ids = String(event.target.value ?? '')
+function onManualValue(text) {
+  const ids = String(text ?? '')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean)

@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.2.0 — 2026-12-22
+
+- Panel UI parity (plugin page): dropdowns, numeric inputs, date/time pickers, alerts, tabs, empty
+  states and tables now use the panel's own controls instead of native HTML:
+  - new `ui/` wrappers over `window.NaiveUI` (the panel exposes every naive-ui export globally; the
+    plugin SDK does not externalize `naive-ui`): `Select` (`NSelect`), `NumberInput`
+    (`NInputNumber`), `DateTimeInput` (`NDatePicker`), `Alert` (`NAlert`), `Field` (`NFormItem`);
+  - the 16 native `<select>` and the native number/datetime inputs are gone (Guilds, Servers,
+    Commands, Events, onboarding wizard, quick message);
+  - bot actions table uses `GDataTable` + `GStatusBadge`; empty states use `GEmpty`; page tabs use
+    `NTabs`/`NTabPane` when the panel exposes them (button tabs remain as harness fallback);
+  - `GButton` palette follows the panel (green primary save, blue form submits, orange destructive
+    rotate, black secondary, white neutral/back, red remove) with panel icons (`GIcon`) and
+    `:loading` states on async actions.
+- Skill `gameap-plugin-development` gained `references/panel-ui-components.md` (panel components,
+  GButton palette, naive controls, theme tokens, anti-patterns, harness stubs).
+
 ## 1.1.0 — 2026-12-22
 
 - The Discord bot configures **nothing**: the `/feed` and `/language` commands and the whole
