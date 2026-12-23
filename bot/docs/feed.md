@@ -29,7 +29,7 @@ sequenceDiagram
   W->>W: save data/state.json
 ```
 
-Before asking for players, the watcher checks `rconFeatures()`. If the game doesn't support `playersList`, it marks the server as `unsupported` in memory, logs once (`server 8 does not support listing players; feed disabled for it`) and doesn't try again in that process: so it doesn't generate errors every 20 s.
+Before asking for players, the watcher checks `rconFeatures()`. If the game doesn't support `playersList`, it marks the server as `unsupported` in memory, logs once (`server 8 does not support listing players; feed disabled for it`) and doesn't try again in that process: so it doesn't generate errors every 20 s. Adding a `logPath` for that server in the panel re-enables the feed on the next cycle (the flag is cleared).
 
 ## Where the player list comes from
 
@@ -40,11 +40,22 @@ Each server picks one of two sources in the panel plugin's `servers` section:
 | **`logPath`** (recommended for Minecraft) | the server log mounted read-only in the bot container at the same `/gameap/...` path | a `stat` plus the bytes appended since the last read |
 | RCON (default) | `playersList` support in the game | a `list` command, and two lines in the server log |
 
-With `logPath` the watcher reads the log the server already writes: the players of the **current run** (everything after the last `Done (...)` line) are the baseline, and from then on only the appended bytes are parsed. Joins and leaves come from the log text, so `list` is never sent and the console stops showing `Thread RCON Client ... started` / `shutting down` every 20 s.
+With `logPath` the watcher reads the log the server already writes: the players of the **current run** (everything after the last `Done (...)` line, or the whole file when the game writes one file per run) are the baseline, and from then on only the appended bytes are parsed. Joins and leaves come from the log text, so `list` is never sent and the console stops showing `Thread RCON Client ... started` / `shutting down` every 20 s.
+
+`logPath` may be a plain file, a directory (newest file in it) or a **glob**: a server that writes one file per run is followed with `.../logs/sotf_log_*.txt` (the newest matching file is read and the reader re-baselines when a new run file appears).
+
+Recognized log lines:
+
+| Game | Log file | Join / leave |
+|---|---|---|
+| Minecraft vanilla / Forge / NeoForge | `logs/latest.log` | `<name> joined the game` / `<name> left the game` (only after the last `Done (...)! For help` line) |
+| Sons of the Forest | `config/logs/sotf_log_<date>_<time>.txt` (new file per run → use a glob) | `Steam auth successful for client N with steam id 7656..., username <name>` / `Unregistering client N with steam id 7656..., username <name>` |
 
 ```json
-"9": { "alias": "cuervitos", "label": "Cuervitos MC", "announce": true,
-       "logPath": "/gameap/cuervitos-mc/logs/latest.log" }
+"9":  { "alias": "cuervitos", "label": "Cuervitos MC", "announce": true,
+        "logPath": "/gameap/utt/cuervitos-mc/logs/latest.log" },
+"11": { "alias": "forest", "label": "Sons of the Forest", "announce": true,
+        "logPath": "/gameap/servers/forest/config/logs/sotf_log_*.txt" }
 ```
 
 That path is the container's, not the host's: `compose.yaml` mounts `${GAMEAP_SERVERS_DIR}` at `/gameap` read-only. When the bot runs on a **separate server** from the panel, mount the game logs in the bot container at that path too; otherwise leave `logPath` empty and use RCON. The panel is still asked for `GET /status` on these servers, because a stopped server keeps its last log and reading it would revive a stale player list.
@@ -150,6 +161,6 @@ See [configuration.md](configuration.md) for the `notices` section.
 | Nothing ever arrives at the channel | Missing `announce: true`, the server is not in the guild's `servers` allowlist, or the guild has no `feedChannelId` / `feeds[<server>]` | Container `logs`: look for `baseline server 8`; check the panel's **Servers** and **Guilds** tabs |
 | One notice arrived and then nothing | Nobody actually joined/left | Try `/players mc-survival` |
 | The channel floods with notices on startup | State deleted and server shut down | Check `data/state.json` (it must exist with `players`) |
-| `does not support listing players` | The game doesn't support `list` via RCON | Normal: that server can't have a feed unless it uses `logPath` |
+| `does not support listing players` | The game doesn't support `list` via RCON | Normal: set a `logPath` for that server (Minecraft `latest.log`, Sons of the Forest `config/logs/sotf_log_*.txt`) to re-enable its feed |
 | With `logPath`: nothing is ever announced | Wrong path, or the mount is missing | `docker logs`: look for `player source = log ...`; `docker compose exec gameap-bot ls -l <logPath>` |
 | `could not announce to <id>` | The bot lost permission in the channel (or it was deleted) | Permissions: View Channel + Send Messages + Embed Links |

@@ -61,7 +61,7 @@ bot: it is not listed by `/servers`, not accepted by commands and cannot have a 
 | `emoji` | no | Embed title prefix (`🎲 MC Survival`) |
 | `announce` | no | `true` = the watcher polls it for player joins/leaves (feed) |
 | `pluginNotices` | no | `true` = relay notices for this server from other plugins (e.g. Idle Auto-Stop) to its feed channel |
-| `logPath` | no | Container path of the server's log (`/gameap/...`) so the feed reads the log instead of RCON — see [feed.md](feed.md) |
+| `logPath` | no | Container path of the server's log (`/gameap/...`): a file, a directory or a glob (e.g. Sons of the Forest `.../sotf_log_*.txt`, newest file) so the feed reads the log instead of RCON — see [feed.md](feed.md) |
 
 A server with `pluginNotices: true` is polled even without `announce: true` (its notices still need
 the feed channel resolution), but without `announce` there is no player feed.
