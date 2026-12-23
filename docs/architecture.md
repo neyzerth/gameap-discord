@@ -23,7 +23,7 @@ flowchart LR
     CH["Channels (feed, notices, events)"]
   end
 
-  BOT -- "PAT: GET /config · GET /bot/inbox · POST /bot/ping · POST /bot/ack\nGET /notices of other plugins" --> STORE
+  BOT -- "PAT: GET /config · GET /bot/inbox · POST /bot/ping · POST /bot/ack\nGET /notices (other plugins + discordconfig server_action)" --> STORE
   BOT -- "bridge token: /bot/* writes" --> PAGE
   BOT <--> GW
   BOT --> CH

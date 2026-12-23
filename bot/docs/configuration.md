@@ -36,7 +36,7 @@ The plugin stores one **config bundle** in the panel's `gameap-storage` and serv
 | `sections.guilds` | `defaults` plus one entry per Discord guild |
 | `sections.commands` | Per-guild custom slash commands (RCON shortcuts) — see [custom-commands.md](custom-commands.md) |
 | `sections.event` | Scheduled one-shot messages — see [events.md](events.md) |
-| `sections.notices` | Which other panel plugins may publish notices the bot relays (`sources` map) |
+| `sections.notices` | Which panel plugins may publish notices the bot relays (`sources` map) and the `lifecycle` toggles for `server_action` notices |
 | `minBotVersion` | Oldest bot version that can apply the bundle (read-only extra) |
 | `discord` | Read-only guild/channel/role names reported by the bot for the page pickers |
 | `presence` | Read-only last heartbeat from the bot, or `null` (not stored in the bundle) |
@@ -110,13 +110,21 @@ feed until an admin configures it in the panel: `announce: true` on the server a
 ### `notices` section
 
 ```json
-{ "sources": { "autostop": { "enabled": true } } }
+{
+  "sources": { "autostop": { "enabled": true }, "discordconfig": { "enabled": true } },
+  "lifecycle": { "start": true, "stop": true, "restart": true }
+}
 ```
 
 The bot polls `GET /api/plugins/<pluginId>/notices` for every source whose `enabled` is not `false`.
 When the section is absent or has no `sources`, the default source is `autostop` (the Idle Auto-Stop
-plugin). Notices are delivered to the server's feed channel when `pluginNotices` is on for that
-server, or to an explicit `channel_id` carried by the notice.
+plugin). `discordconfig` is the plugin's own source: it serves `server_action` notices (a server was
+started, stopped or restarted from the panel or a PAT API call) queued from the panel's server
+events; the `lifecycle` flags toggle each action and the plugin keeps the `discordconfig` source
+enabled while any flag is on. Events without an authenticated user (for example a stop performed by
+Idle Auto-Stop) are not recorded, so their own notices are never duplicated.
+Notices are delivered to the server's feed channel when `pluginNotices` is on for that server, or to
+an explicit `channel_id` carried by the notice.
 
 ### `commands` and `event` sections
 

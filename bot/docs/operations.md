@@ -191,6 +191,17 @@ answers with an ephemeral *"You are not allowed to use this command."* when deni
 the only place permissions live; no grants in Discord are needed. Only custom commands explicitly
 marked `"hidden": true` in the panel are registered hidden (`default_member_permissions: "0"`).
 
+## Plugin permissions for lifecycle notices (1.5.0+)
+
+The **Discord Bot Config** plugin records `server_action` notices (server started/stopped/restarted
+from the panel) by subscribing to the panel's server lifecycle events. Event delivery is gated on the
+plugin's `listen_events` grant, and installing or updating a plugin does not widen its grants:
+
+1. Panel → **Plugins** → **Discord Bot Config** → **Permissions** → enable `listen_events` → save.
+2. The panel reloads the plugin and refreshes its subscriptions; with the grant missing the panel logs
+   `plugin subscribes to events without the listen_events grant, subscriptions ignored`.
+3. Toggle which actions are announced in the plugin's **Notices → Server actions** card.
+
 ## Credentials
 
 | Secret | Where | Rotation |
@@ -271,6 +282,7 @@ checks, presence pings and the cycles with the server off (`server 8 is offline;
 | `could not announce to <id>` | Bot lacks permissions in that channel | Grant View Channel + Send Messages + Embed Links |
 | Container restarts in a loop | Invalid token or quotes in `.env` | `docker logs --tail 20` (the login error shows up) |
 | The server shuts itself down | The Idle Auto-Stop plugin (its notices are relayed by the bot) | Check the notice in the feed channel; configure the threshold in the Idle Auto-Stop plugin |
+| No start/stop/restart announcements arrive | The plugin lacks the `listen_events` grant, the action toggle is off in **Notices → Server actions**, or the server lacks `pluginNotices`/`announce`/feed channel | Grant `listen_events` in Panel → Plugins → Discord Bot Config → Permissions; check the toggles and the server's switches; panel logs must show no `without the listen_events grant` warning |
 | `/start` starts nothing and the embed stays "Starting…" | **Old systemd socket FIFO** (see below) or another Minecraft running (host limit) | `/srv/gameap/fix-gameap-server-start.sh --check <uuid>`; check the console in the panel |
 
 ### `/start` always fails and the panel won't start it either: orphaned FIFO

@@ -192,7 +192,12 @@ func (b *Bundle) MigrateLegacy() bool {
 			changed = true
 		}
 	}
-	if _, ok := b.Sections[SectionNotices]; !ok {
+	if raw, ok := b.Sections[SectionNotices]; ok {
+		if next, updated := ensureNoticesLifecycle(raw); updated {
+			b.Sections[SectionNotices] = next
+			changed = true
+		}
+	} else {
 		b.Sections[SectionNotices] = DefaultNotices(b.Sections[SectionServers])
 		changed = true
 	}

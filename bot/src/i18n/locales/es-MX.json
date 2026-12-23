@@ -62,6 +62,12 @@
       "joined": "🟢 **entró:** {players}",
       "left": "🔴 **salió:** {players}",
       "onlineNow": "En línea ahora: {count}"
+    },
+    "serverAction": {
+      "startTitle": "🟢 Servidor iniciado",
+      "stopTitle": "🔴 Servidor apagado",
+      "restartTitle": "🔄 Servidor reiniciado",
+      "footer": "Desde el panel de GameAP"
     }
   },
   "errors": {

@@ -21,9 +21,11 @@
           },
           "kind": {
             "type": "string",
-            "description": "Rendered kinds: idle (warning), stopped (server stopped; Idle Auto-Stop fields idle_sec, minutes, idle_limit, dry_run), message (generic embed from the message object). Unknown kinds are skipped and logged."
+            "description": "Rendered kinds: idle (warning), stopped (server stopped; Idle Auto-Stop fields idle_sec, minutes, idle_limit, dry_run), server_action (server started/stopped/restarted from the panel or a PAT API call; action, actor_id), message (generic embed from the message object). Unknown kinds are skipped and logged."
           },
           "at": { "type": "integer", "description": "Unix seconds." },
+          "action": { "type": "string", "enum": ["start", "stop", "restart"], "description": "Payload for kind \"server_action\" (published by discordconfig from panel start/stop/restart events)." },
+          "actor_id": { "type": "integer", "minimum": 1, "description": "Panel user id that requested the action, when known (informational)." },
           "server_id": { "type": ["string", "integer"], "description": "Game server the notice is about. When present (and no channel_id), the notice goes to the feed channels of the guilds subscribed to that server with pluginNotices enabled." },
           "channel_id": { "type": ["string", "null"], "description": "Explicit Discord channel destination; takes precedence over server_id routing." },
           "idle_sec": { "type": "integer", "minimum": 0 },

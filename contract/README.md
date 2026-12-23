@@ -19,6 +19,7 @@ the JSON documents in this directory.
 - `revision`, `seeded` — the bot applies when `revision` changes; an unseeded plugin means onboarding is pending.
 - `minBotVersion` — oldest bot version that can apply this bundle.
 - `sections`: `servers`, `guilds`, `commands`, `event`, `notices`.
+  - `notices.lifecycle` is `{ "start": bool, "stop": bool, "restart": bool }`: toggles for the `server_action` notices that `discordconfig` queues from panel start/stop/restart events and publishes on `GET /api/plugins/discordconfig/notices`.
   - `notices.sources` is `{ "<pluginId>": { "enabled": bool } }`: the plugin ids whose `/notices` feed the bot polls (default `autostop` when the section has no `sources`).
 - Read-only extras (not stored in the bundle, do not bump `revision`): `discord` (guild/channel/role names for the page) and `presence` (the last heartbeat, or `null`).
 

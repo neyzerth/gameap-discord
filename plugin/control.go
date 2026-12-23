@@ -411,41 +411,59 @@ func applyOnboardingUpdate(cur Onboarding, body []byte, now int64) (Onboarding, 
 }
 
 // ValidateNotices checks the `notices` section: which plugins may send notices
-// (`{ "sources": { "<pluginId>": { "enabled": bool } } }`).
+// (`{ "sources": { "<pluginId>": { "enabled": bool } } }`) and the lifecycle
+// toggles (`"lifecycle": { "start": bool, "stop": bool, "restart": bool }`).
 func ValidateNotices(raw json.RawMessage) error {
 	root, err := objectOf(raw, "notices")
 	if err != nil {
 		return err
 	}
 	for key := range root {
-		if key != "sources" {
-			return fmt.Errorf("notices: unknown key %q (only sources is allowed)", key)
+		if key != "sources" && key != "lifecycle" {
+			return fmt.Errorf("notices: unknown key %q (only sources and lifecycle are allowed)", key)
 		}
 	}
 	rawSources, ok := root["sources"]
-	if !ok || isJSONNull(rawSources) {
-		return nil
-	}
-	sources, err := objectOf(rawSources, "notices.sources")
-	if err != nil {
-		return err
-	}
-	for id, entryRaw := range sources {
-		if !rePluginID.MatchString(id) {
-			return fmt.Errorf("notices.sources: %q is not a valid plugin id (^[a-z0-9_-]{1,64}$)", id)
-		}
-		entry, err := objectOf(entryRaw, "notices.sources."+id)
+	if ok && !isJSONNull(rawSources) {
+		sources, err := objectOf(rawSources, "notices.sources")
 		if err != nil {
 			return err
 		}
-		for key := range entry {
-			if key != "enabled" {
-				return fmt.Errorf("notices.sources.%s: unknown key %q", id, key)
+		for id, entryRaw := range sources {
+			if !rePluginID.MatchString(id) {
+				return fmt.Errorf("notices.sources: %q is not a valid plugin id (^[a-z0-9_-]{1,64}$)", id)
+			}
+			entry, err := objectOf(entryRaw, "notices.sources."+id)
+			if err != nil {
+				return err
+			}
+			for key := range entry {
+				if key != "enabled" {
+					return fmt.Errorf("notices.sources.%s: unknown key %q", id, key)
+				}
+			}
+			if v, ok := entry["enabled"]; ok {
+				if _, err := boolOf(v, "notices.sources."+id+".enabled"); err != nil {
+					return err
+				}
 			}
 		}
-		if v, ok := entry["enabled"]; ok {
-			if _, err := boolOf(v, "notices.sources."+id+".enabled"); err != nil {
-				return err
+	}
+	if rawLife, ok := root["lifecycle"]; ok && !isJSONNull(rawLife) {
+		life, err := objectOf(rawLife, "notices.lifecycle")
+		if err != nil {
+			return err
+		}
+		for key := range life {
+			if key != "start" && key != "stop" && key != "restart" {
+				return fmt.Errorf("notices.lifecycle: unknown key %q", key)
+			}
+		}
+		for _, action := range lifecycleActionNames {
+			if v, ok := life[action]; ok {
+				if _, err := boolOf(v, "notices.lifecycle."+action); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -454,7 +472,9 @@ func ValidateNotices(raw json.RawMessage) error {
 
 // DefaultNotices returns the notices section used when a legacy bundle does not
 // have one: the Idle Auto-Stop source is enabled only when some server already
-// has the per-server pluginNotices flag on.
+// has the per-server pluginNotices flag on; the plugin's own source is always
+// present (the bot polls it for lifecycle notices) and lifecycle defaults to
+// start/stop/restart enabled.
 func DefaultNotices(serversRaw json.RawMessage) json.RawMessage {
 	enabled := false
 	if len(bytes.TrimSpace(serversRaw)) > 0 {
@@ -473,8 +493,16 @@ func DefaultNotices(serversRaw json.RawMessage) json.RawMessage {
 			}
 		}
 	}
+	sources := map[string]any{"discordconfig": map[string]any{"enabled": true}}
 	if enabled {
-		return json.RawMessage(`{"sources":{"autostop":{"enabled":true}}}`)
+		sources["autostop"] = map[string]any{"enabled": true}
 	}
-	return json.RawMessage(`{"sources":{}}`)
+	out, err := json.Marshal(map[string]any{
+		"sources":   sources,
+		"lifecycle": map[string]bool{"start": true, "stop": true, "restart": true},
+	})
+	if err != nil {
+		return json.RawMessage(`{"sources":{"discordconfig":{"enabled":true}},"lifecycle":{"start":true,"stop":true,"restart":true}}`)
+	}
+	return out
 }

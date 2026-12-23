@@ -143,6 +143,22 @@ export function autostopWarningEmbed(locale, serverId, idleMs, minutesLeft, cfg)
     .setTimestamp();
 }
 
+const SERVER_ACTION_COLOR = { start: 0x57f287, stop: 0xed4245, restart: 0xeb984e };
+const SERVER_ACTION_KEY = { start: 'startTitle', stop: 'stopTitle', restart: 'restartTitle' };
+
+// Aviso de ciclo de vida que publica el plugin discordconfig (kind
+// server_action): el servidor se inició, apagó o reinició desde el panel.
+export function serverActionEmbed(locale, serverId, action) {
+  const key = SERVER_ACTION_KEY[action];
+  if (!key || !serverId) return null;
+  return new EmbedBuilder()
+    .setColor(SERVER_ACTION_COLOR[action])
+    .setAuthor({ name: title(serverId) })
+    .setDescription(t(locale, `embeds.serverAction.${key}`))
+    .setFooter({ text: t(locale, 'embeds.serverAction.footer') })
+    .setTimestamp();
+}
+
 export function autoStopEmbed(locale, serverId, idleMs, { dryRun = false } = {}) {
   const alias = serverMeta(serverId).alias ?? serverId;
   return new EmbedBuilder()
